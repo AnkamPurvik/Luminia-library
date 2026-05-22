@@ -38,7 +38,27 @@ export default function Login() {
         setLoading(true);
         let emailForSignIn = window.localStorage.getItem('emailForSignIn');
         
-        // Handle cross-device/browser security prompt if email is missing from localStorage
+        // Dynamic email extraction from the URL query parameters to enable seamless cross-device authentication
+        if (!emailForSignIn) {
+          try {
+            const urlObj = new URL(url);
+            const searchParams = new URLSearchParams(urlObj.search);
+            emailForSignIn = searchParams.get('email');
+            
+            if (!emailForSignIn && urlObj.hash.includes('?')) {
+              // Also check for queries inside hash router pathing
+              const hashParts = urlObj.hash.split('?');
+              if (hashParts.length > 1) {
+                const hashParams = new URLSearchParams(hashParts[1]);
+                emailForSignIn = hashParams.get('email');
+              }
+            }
+          } catch (e) {
+            console.error('Failed to parse email from URL:', e);
+          }
+        }
+        
+        // Handle cross-device/browser security prompt if email is missing from localStorage and URL
         if (!emailForSignIn) {
           emailForSignIn = window.prompt('Please confirm your email address to complete sign-in:');
         }
@@ -111,8 +131,8 @@ export default function Login() {
     setLoading(true);
     try {
       const actionCodeSettings = {
-        // Dynamically point to the login page supporting hash router
-        url: window.location.origin + window.location.pathname + '#/login',
+        // Dynamically point to the login page supporting hash router and embedding the email for prompt‑free secure logins
+        url: `${window.location.origin}${window.location.pathname}#/login?email=${encodeURIComponent(email)}`,
         handleCodeInApp: true,
       };
 
