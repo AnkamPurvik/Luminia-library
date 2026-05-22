@@ -2,6 +2,9 @@
 
 **Luminia Library** is a state-of-the-art, AI-enhanced library management system built with high-fidelity aesthetics and modern web performance. Designed to provide a seamless experience for both members and administrators.
 
+> [!IMPORTANT]
+> 📖 **Project Presentation & Technical Feature Guide:** We have created a comprehensive, teacher-facing feature walkthrough and student report in [README-FEATURES.md](file:///d:/Codes/Luminia%20library/README-FEATURES.md). It covers the full system architecture, user dashboard, advanced administrators monitor, and the math behind our predictive overdue risk scoring algorithm!
+
 ![Lumina Preview](https://via.placeholder.com/1200x600/6366f1/ffffff?text=Luminia+Library+Management+System)
 
 ---
