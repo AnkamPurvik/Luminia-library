@@ -163,8 +163,8 @@ export default function App() {
           {/* Mobile Bottom Nav */}
           <MobileNav profile={profile} isAdmin={isAdmin} />
 
-          {/* Floating Chat Widget — show for logged-in non-admin users */}
-          {user && !isAdmin && <ChatWidget />}
+          {/* Floating Chat Widget */}
+          <ChatWidget />
         </Router>
        </NotificationProvider>
       </SettingsProvider>

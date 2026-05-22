@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   MessageCircle, X, Send, Loader2, MinimizeIcon, ChevronDown, Check,
@@ -23,7 +24,25 @@ export function ChatWidget() {
   const [unreadCount, setUnreadCount] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const user = auth.currentUser;
+  const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(auth.currentUser);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (usr) => {
+      setCurrentUser(usr);
+    });
+    return () => unsub();
+  }, []);
+
+  const user = currentUser;
+
+  // Cleanup session/messages state if the user signs out
+  useEffect(() => {
+    if (!user) {
+      setSession(null);
+      setSessionId(null);
+      setMessages([]);
+    }
+  }, [user]);
 
   // Create or fetch existing chat session on open
   useEffect(() => {
@@ -207,8 +226,6 @@ export function ChatWidget() {
     if (navigator.vibrate) navigator.vibrate(40);
   };
 
-  if (!user) return null;
-
   return (
     <div className="fixed bottom-6 right-6 z-[200] flex flex-col items-end gap-3 max-sm:bottom-20 max-sm:right-4">
       {/* Chat Window */}
@@ -236,151 +253,221 @@ export function ChatWidget() {
               }}
             />
 
-            {/* Header */}
-            <div className="relative z-10 p-4 border-b border-white/10 flex items-center justify-between h-16 shrink-0"
-              style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(8,8,10,0.98))' }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <div className="w-10 h-10 rounded-2xl bg-primary-accent/10 flex items-center justify-center border border-primary-accent/20 text-primary-accent font-black text-sm">
-                    L
-                  </div>
-                  <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#08080A] ${session?.status === 'open' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                </div>
-                <div>
-                  <p className="text-sm font-black text-white uppercase tracking-tight">Luminia Support</p>
-                  <p className={`text-[10px] font-bold uppercase tracking-widest flex items-center gap-1.5 ${session?.status === 'open' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    <span className={`w-1 h-1 rounded-full ${session?.status === 'open' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                    {session?.status === 'open' ? 'Online' : 'Offline'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setIsMinimized(true)}
-                  className="p-2 text-slate-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+            {!user ? (
+              <>
+                {/* Guest Header */}
+                <div className="relative z-10 p-4 border-b border-white/10 flex items-center justify-between h-16 shrink-0"
+                  style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(8,8,10,0.98))' }}
                 >
-                  <ChevronDown size={18} />
-                </button>
-                <button
-                  onClick={handleClose}
-                  className="p-2 text-slate-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar relative z-10 flex flex-col bg-[#08080A]">
-               <div className="flex justify-center my-2">
-                <div className="px-4 py-1 bg-white/5 border border-white/5 rounded-full text-[9px] font-black text-slate-500 uppercase tracking-widest">
-                  Today, {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </div>
-              </div>
-              {messages.map((msg, index) => {
-                const isSameSenderAsPrev = index > 0 && messages[index - 1].senderRole === msg.senderRole;
-                const timeStr = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-                return (
-                  <div key={msg.id} className={`flex flex-col ${msg.senderRole === 'user' ? 'items-end' : 'items-start'} ${isSameSenderAsPrev ? 'mt-1' : 'mt-6'}`}>
-                    {!isSameSenderAsPrev && (
-                      <div className="flex items-center gap-2 mb-1.5 px-1">
-                        <span className="text-[10px] font-black text-white uppercase tracking-tight">
-                          {msg.senderRole === 'admin' ? 'Support Agent' : 'You'}
-                        </span>
-                        <span className="text-[9px] font-bold text-slate-600 uppercase">{timeStr}</span>
-                      </div>
-                    )}
-                    
-                    <div className="max-w-[80%] group relative">
-                       <div
-                        className={`px-5 py-3 text-[13px] font-semibold leading-relaxed shadow-xl transition-all hover:scale-[1.01] text-white ${
-                          msg.senderRole === 'user'
-                            ? `bg-primary-accent rounded-3xl ${isSameSenderAsPrev ? 'rounded-tr-md' : 'rounded-tr-sm'}`
-                            : `bg-white/5 border border-white/10 rounded-3xl ${isSameSenderAsPrev ? 'rounded-tl-md' : 'rounded-tl-sm'}`
-                        }`}
-                        style={
-                          msg.senderRole === 'user'
-                            ? { background: 'linear-gradient(135deg, #6366F1, #4F46E5)', boxShadow: '0 4px 12px rgba(99,102,241,0.2)' }
-                            : { backdropFilter: 'blur(12px)' }
-                        }
-                      >
-                        {msg.text}
-                      </div>
-                      {msg.senderRole === 'user' && (
-                        <div className="flex items-center gap-1 justify-end mt-1">
-                           <Check size={10} className={msg.read ? 'text-emerald-400' : 'text-white/20'} />
-                           {msg.read && <Check size={10} className="text-emerald-400 -ml-1.5" />}
-                        </div>
-                      )}
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-primary-accent/10 flex items-center justify-center border border-primary-accent/20 text-primary-accent font-black text-sm">
+                      L
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-white uppercase tracking-tight">Luminia Support</p>
+                      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-slate-500 animate-pulse" />
+                        Guest Mode
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Input & Quick Actions */}
-            <div className="relative z-10 p-4 border-t border-white/10 bg-white/[0.02] sticky bottom-0 space-y-4">
-               {session?.status === 'open' && (
-                <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                  {["CHECK LOAN STATUS", "TALK TO HUMAN", "LIBRARY HOURS", "LUMINA PRO PERKS"].map((action, i) => (
-                    <button 
-                      key={i} 
-                      onClick={() => handleQuickAction(action)} 
-                      className="px-4 py-2 bg-white/5 border border-white/10 rounded-full text-[9px] font-black text-slate-400 hover:text-white hover:border-primary-accent/40 active:bg-primary-accent transition-all whitespace-nowrap uppercase tracking-widest"
-                    >
-                      {action}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {session?.status === 'closed' ? (
-                <div className="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-4 text-center">
-                   <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">This conversation has been closed by an admin.</p>
-                   <button 
-                    onClick={async () => {
-                      await updateDoc(doc(db, 'chat_sessions', user.uid), { status: 'open', lastMessageAt: new Date().toISOString() });
-                      toast.success("Chat reopened");
-                    }}
-                    className="text-[9px] font-black text-primary-accent uppercase tracking-widest mt-2 hover:underline"
-                   >
-                    Reopen Chat
-                   </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-3xl p-1.5 pl-4 focus-within:ring-2 focus-within:ring-primary-accent/30 transition-all">
-                   <button className="p-2 text-slate-500 hover:text-white">
-                    <Plus size={18} />
-                  </button>
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
-                    placeholder="Type your message..."
-                    className="flex-1 bg-transparent border-none text-sm font-semibold text-white placeholder-slate-600 focus:outline-none py-2"
-                  />
-                  <button className="p-2 text-slate-500 hover:text-white">
-                    <Smile size={18} />
-                  </button>
                   <button
-                    onClick={handleSend}
-                    disabled={!inputText.trim() || isSending}
-                    className="w-10 h-10 flex items-center justify-center text-white rounded-2xl hover:bg-indigo-500 disabled:opacity-40 transition-all active:scale-95 shadow-lg shadow-indigo-500/30 shrink-0"
-                    style={{ background: 'linear-gradient(135deg, #6366F1, #4F46E5)' }}
+                    onClick={handleClose}
+                    className="p-2 text-slate-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
                   >
-                    {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                    <X size={18} />
                   </button>
                 </div>
-              )}
-              <p className={`text-[9px] text-center font-black uppercase tracking-widest transition-colors ${session?.status === 'open' ? 'text-emerald-400' : 'text-slate-600'}`}>
-                {session?.status === 'open' ? 'Our team is available & online now' : 'Our team is available Mon-Fri, 9am - 6pm EST'}
-              </p>
-            </div>
+
+                {/* Guest CTA Content */}
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative z-10 bg-[#08080A]/40 backdrop-blur-md">
+                  <div className="relative mb-6">
+                    <div className="absolute inset-0 bg-primary-accent/20 blur-xl rounded-full scale-125 animate-pulse"></div>
+                    <div className="relative w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-primary-accent shadow-2xl">
+                      <MessageCircle size={28} className="animate-bounce" />
+                    </div>
+                  </div>
+                  
+                  <h3 className="text-lg font-black text-white uppercase tracking-tight mb-2">Join the Conversation</h3>
+                  <p className="text-xs text-slate-400 font-semibold leading-relaxed max-w-[260px] mb-8">
+                    Sign in to your Luminia account to chat with our library AI assistants and support team.
+                  </p>
+
+                  <button
+                    onClick={() => {
+                      setIsOpen(false);
+                      window.location.hash = '/login';
+                    }}
+                    className="w-full py-4 rounded-2xl text-xs font-black uppercase tracking-widest text-white shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all"
+                    style={{
+                      background: 'linear-gradient(135deg, #6366F1, #4F46E5)',
+                      boxShadow: '0 8px 24px rgba(99,102,241,0.3)',
+                    }}
+                  >
+                    Sign In to Chat
+                  </button>
+                  
+                  <p className="text-[9px] text-slate-600 font-black uppercase tracking-widest mt-6">
+                    Don't have an account? Ask a librarian for help.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Header */}
+                <div className="relative z-10 p-4 border-b border-white/10 flex items-center justify-between h-16 shrink-0"
+                  style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.08), rgba(8,8,10,0.98))' }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="relative">
+                      <div className="w-10 h-10 rounded-2xl bg-primary-accent/10 flex items-center justify-center border border-primary-accent/20 text-primary-accent font-black text-sm">
+                        L
+                      </div>
+                      <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#08080A] ${session?.status === 'open' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-black text-white uppercase tracking-tight">Luminia Support</p>
+                        {user.email === 'purvik.ankam@gmail.com' && (
+                          <span className="px-2 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30 shadow-sm shadow-amber-500/10">
+                            Admin Mode
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-[10px] font-bold uppercase tracking-widest flex items-center gap-1.5 ${session?.status === 'open' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        <span className={`w-1 h-1 rounded-full ${session?.status === 'open' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                        {session?.status === 'open' ? 'Online' : 'Offline'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setIsMinimized(true)}
+                      className="p-2 text-slate-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+                    >
+                      <ChevronDown size={18} />
+                    </button>
+                    <button
+                      onClick={handleClose}
+                      className="p-2 text-slate-500 hover:text-white hover:bg-white/5 rounded-xl transition-all"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Messages */}
+                <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar relative z-10 flex flex-col bg-[#08080A]">
+                  <div className="flex justify-center my-2">
+                    <div className="px-4 py-1 bg-white/5 border border-white/5 rounded-full text-[9px] font-black text-slate-500 uppercase tracking-widest">
+                      Today, {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  </div>
+                  {messages.map((msg, index) => {
+                    const isSameSenderAsPrev = index > 0 && messages[index - 1].senderRole === msg.senderRole;
+                    const timeStr = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                    return (
+                      <div key={msg.id} className={`flex flex-col ${msg.senderRole === 'user' ? 'items-end' : 'items-start'} ${isSameSenderAsPrev ? 'mt-1' : 'mt-6'}`}>
+                        {!isSameSenderAsPrev && (
+                          <div className="flex items-center gap-2 mb-1.5 px-1">
+                            <span className="text-[10px] font-black text-white uppercase tracking-tight">
+                              {msg.senderRole === 'admin' ? 'Support Agent' : 'You'}
+                            </span>
+                            <span className="text-[9px] font-bold text-slate-600 uppercase">{timeStr}</span>
+                          </div>
+                        )}
+                        
+                        <div className="max-w-[80%] group relative">
+                          <div
+                            className={`px-5 py-3 text-[13px] font-semibold leading-relaxed shadow-xl transition-all hover:scale-[1.01] text-white ${
+                              msg.senderRole === 'user'
+                                ? `bg-primary-accent rounded-3xl ${isSameSenderAsPrev ? 'rounded-tr-md' : 'rounded-tr-sm'}`
+                                : `bg-white/5 border border-white/10 rounded-3xl ${isSameSenderAsPrev ? 'rounded-tl-md' : 'rounded-tl-sm'}`
+                            }`}
+                            style={
+                              msg.senderRole === 'user'
+                                ? { background: 'linear-gradient(135deg, #6366F1, #4F46E5)', boxShadow: '0 4px 12px rgba(99,102,241,0.2)' }
+                                : { backdropFilter: 'blur(12px)' }
+                            }
+                          >
+                            {msg.text}
+                          </div>
+                          {msg.senderRole === 'user' && (
+                            <div className="flex items-center gap-1 justify-end mt-1">
+                              <Check size={10} className={msg.read ? 'text-emerald-400' : 'text-white/20'} />
+                              {msg.read && <Check size={10} className="text-emerald-400 -ml-1.5" />}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Input & Quick Actions */}
+                <div className="relative z-10 p-4 border-t border-white/10 bg-white/[0.02] sticky bottom-0 space-y-4">
+                  {session?.status === 'open' && (
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                      {["CHECK LOAN STATUS", "TALK TO HUMAN", "LIBRARY HOURS", "LUMINA PRO PERKS"].map((action, i) => (
+                        <button 
+                          key={i} 
+                          onClick={() => handleQuickAction(action)} 
+                          className="px-4 py-2 bg-white/5 border border-white/10 rounded-full text-[9px] font-black text-slate-400 hover:text-white hover:border-primary-accent/40 active:bg-primary-accent transition-all whitespace-nowrap uppercase tracking-widest"
+                        >
+                          {action}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {session?.status === 'closed' ? (
+                    <div className="bg-rose-500/10 border border-rose-500/20 rounded-2xl p-4 text-center">
+                      <p className="text-[10px] font-black text-rose-500 uppercase tracking-widest">This conversation has been closed by an admin.</p>
+                      <button 
+                        onClick={async () => {
+                          await updateDoc(doc(db, 'chat_sessions', user.uid), { status: 'open', lastMessageAt: new Date().toISOString() });
+                          toast.success("Chat reopened");
+                        }}
+                        className="text-[9px] font-black text-primary-accent uppercase tracking-widest mt-2 hover:underline"
+                      >
+                        Reopen Chat
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-3xl p-1.5 pl-4 focus-within:ring-2 focus-within:ring-primary-accent/30 transition-all">
+                      <button className="p-2 text-slate-500 hover:text-white">
+                        <Plus size={18} />
+                      </button>
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), handleSend())}
+                        placeholder="Type your message..."
+                        className="flex-1 bg-transparent border-none text-sm font-semibold text-white placeholder-slate-600 focus:outline-none py-2"
+                      />
+                      <button className="p-2 text-slate-500 hover:text-white">
+                        <Smile size={18} />
+                      </button>
+                      <button
+                        onClick={handleSend}
+                        disabled={!inputText.trim() || isSending}
+                        className="w-10 h-10 flex items-center justify-center text-white rounded-2xl hover:bg-indigo-500 disabled:opacity-40 transition-all active:scale-95 shadow-lg shadow-indigo-500/30 shrink-0"
+                        style={{ background: 'linear-gradient(135deg, #6366F1, #4F46E5)' }}
+                      >
+                        {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                      </button>
+                    </div>
+                  )}
+                  <p className={`text-[9px] text-center font-black uppercase tracking-widest transition-colors ${session?.status === 'open' ? 'text-emerald-400' : 'text-slate-600'}`}>
+                    {session?.status === 'open' ? 'Our team is available & online now' : 'Our team is available Mon-Fri, 9am - 6pm EST'}
+                  </p>
+                </div>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
