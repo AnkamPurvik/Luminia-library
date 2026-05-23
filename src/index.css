@@ -13,80 +13,113 @@
 }
 
 :root {
+  --bg-primary: #0a0a0f;
+  --bg-secondary: #111118;
+  --bg-tertiary: #1a1a24;
+  --bg-card: #13131c;
+  --bg-elevated: #1c1c28;
+  --border-color: rgba(255, 255, 255, 0.08);
+
   --primary-accent: #4F46E5;
   --secondary-accent: #06B6D4;
-  --bg-color: #020203;
-  --surface-color: #08080A;
+  --bg-color: var(--bg-primary);
+  --surface-color: var(--bg-card);
   --white-override: 255, 255, 255;
   color-scheme: dark;
 }
 
-.light-mode {
-  --bg-color: #f8fafc;
-  --surface-color: #ffffff;
-  --white-override: 15, 23, 42; /* slate-900 */
-  color-scheme: light;
+/* Remove glass-panel transparency / blurs */
+.glass-panel {
+  background: var(--bg-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Fix modal backgrounds */
+.modal-content {
+  background: var(--bg-elevated) !important;
+  backdrop-filter: none !important;
+}
+
+/* Fix notification dropdown */
+.notification-dropdown {
+  background: var(--bg-elevated) !important;
+  backdrop-filter: none !important;
+}
+
+/* Fix sidebar/navigation */
+.sidebar, .nav-menu {
+  background: var(--bg-secondary) !important;
+}
+
+/* Fix cards and containers */
+.book-card, .dashboard-card {
+  background: var(--bg-card) !important;
+  backdrop-filter: none !important;
+  border: 1px solid var(--border-color);
+}
+
+/* Remove any blur effects */
+.blur, .backdrop-blur, .backdrop-blur-lg, .backdrop-blur-xl {
+  backdrop-filter: none !important;
+  background: var(--bg-card) !important;
 }
 
 /* Premium Light Mode Overrides */
+.light-mode {
+  --bg-color: var(--bg-primary);
+  --surface-color: var(--bg-card);
+  --white-override: 15, 23, 42; /* slate-900 */
+  color-scheme: light;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
 .light-mode .glass-panel {
-  background-color: rgba(255, 255, 255, 0.7) !important;
-  backdrop-filter: blur(20px) !important;
-  border-color: rgba(15, 23, 42, 0.08) !important;
-  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.05), 0 10px 10px -5px rgba(15, 23, 42, 0.02) !important;
+  background: var(--bg-card) !important;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
-.light-mode .text-slate-500 {
-  color: #475569 !important; /* slate-600 */
-}
-
+.light-mode .text-slate-400,
+.light-mode .text-slate-500,
 .light-mode .text-slate-600 {
-  color: #334155 !important; /* slate-700 */
+  color: var(--text-secondary) !important;
 }
 
-.light-mode .text-slate-700 {
-  color: #1e293b !important; /* slate-800 */
+.light-mode .text-white {
+  color: var(--text-primary) !important;
 }
 
-.light-mode .text-white\/70 {
-  color: rgba(15, 23, 42, 0.7) !important;
+.light-mode .bg-white\/5,
+.light-mode .bg-white\/10,
+.light-mode .bg-white\/20 {
+  background: var(--bg-tertiary) !important;
 }
 
-.light-mode .bg-white\/5 {
-  background-color: rgba(15, 23, 42, 0.05) !important;
+.light-mode .border-white\/5,
+.light-mode .border-white\/10,
+.light-mode .border-white\/20 {
+  border-color: var(--border-color) !important;
 }
 
-.light-mode .bg-white\/10 {
-  background-color: rgba(15, 23, 42, 0.09) !important;
+.light-mode input,
+.light-mode select,
+.light-mode textarea {
+  background: var(--bg-secondary) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
 }
 
-.light-mode .bg-white\/\[0\.02\] {
-  background-color: rgba(15, 23, 42, 0.02) !important;
-}
-
-.light-mode .border-white\/5 {
-  border-color: rgba(15, 23, 42, 0.07) !important;
-}
-
-.light-mode .border-white\/10 {
-  border-color: rgba(15, 23, 42, 0.12) !important;
-}
-
-.light-mode .hover\:bg-white\/10:hover {
-  background-color: rgba(15, 23, 42, 0.09) !important;
-}
-
-.light-mode .hover\:bg-white\/\[0\.02\]:hover {
-  background-color: rgba(15, 23, 42, 0.02) !important;
-}
-
-.light-mode .text-primary-accent {
-  color: var(--primary-accent) !important;
+.light-mode input::placeholder {
+  color: var(--text-tertiary) !important;
 }
 
 .light-mode select option {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
 }
 
 body {

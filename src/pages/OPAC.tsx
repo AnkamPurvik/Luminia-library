@@ -8,6 +8,7 @@ import { BookCard } from '../components/books/BookCard';
 import { Search, Loader2, Library, BookX, LogIn, Zap, Shield, Sparkles, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from '../components/ui/Modal';
+import { CustomDropdown } from '../components/ui/CustomDropdown';
 import toast from 'react-hot-toast';
 
 const SAMPLE_BOOKS = [
@@ -176,6 +177,41 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
   const paginatedBooks = useMemo(() => {
     return filteredBooks.slice(0, limitVal);
   }, [filteredBooks, limitVal]);
+
+  // Dynamically compute genre options from database books
+  const genreOptions = useMemo(() => {
+    const genreMap = new Map<string, number>();
+    allBooks.forEach(book => {
+      const genre = book.genre;
+      if (genre) {
+        genreMap.set(genre, (genreMap.get(genre) || 0) + 1);
+      }
+    });
+    
+    const optionsList = Array.from(genreMap.entries())
+      .map(([genre, count]) => ({ 
+        value: genre.toLowerCase(), 
+        label: genre, 
+        count 
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+      
+    return [
+      { value: 'all', label: 'All Genres', count: allBooks.length },
+      ...optionsList
+    ];
+  }, [allBooks]);
+
+  // Dynamically compute availability options from database books
+  const availabilityOptions = useMemo(() => {
+    const availableCount = allBooks.filter(book => book.availableCopies > 0).length;
+    const unavailableCount = allBooks.filter(book => book.availableCopies === 0).length;
+    return [
+      { value: 'all', label: 'All Copies', count: allBooks.length },
+      { value: 'available', label: 'Available Now', count: availableCount },
+      { value: 'unavailable', label: 'Currently Unavailable', count: unavailableCount }
+    ];
+  }, [allBooks]);
 
   const hasMore = filteredBooks.length > limitVal;
   const totalCount = filteredBooks.length;
@@ -586,36 +622,35 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
                 </p>
               </div>
               
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {/* Genre Filter */}
-                <select
-                  onChange={(e) => handleFilterChange('genre', e.target.value)}
-                  value={filters.genre || 'all'}
-                  className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest text-white outline-none focus:border-primary-accent"
-                >
-                  <option value="all">All Genres</option>
-                  <option value="fiction">Fiction</option>
-                  <option value="non-fiction">Non-Fiction</option>
-                  <option value="classic">Classic</option>
-                  <option value="dystopian">Dystopian</option>
-                  <option value="fantasy">Fantasy</option>
-                </select>
+                <div className="w-56">
+                  <CustomDropdown
+                    options={genreOptions}
+                    value={filters.genre || 'all'}
+                    onChange={(val) => handleFilterChange('genre', val)}
+                    placeholder="All Genres"
+                    showCounts={true}
+                    searchPlaceholder="Search genres..."
+                  />
+                </div>
 
                 {/* Availability Filter */}
-                <select
-                  onChange={(e) => handleFilterChange('availability', e.target.value)}
-                  value={filters.availability || 'all'}
-                  className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest text-white outline-none focus:border-primary-accent"
-                >
-                  <option value="all">All Copies</option>
-                  <option value="available">Available Now</option>
-                  <option value="unavailable">Currently Unavailable</option>
-                </select>
+                <div className="w-56">
+                  <CustomDropdown
+                    options={availabilityOptions}
+                    value={filters.availability || 'all'}
+                    onChange={(val) => handleFilterChange('availability', val)}
+                    placeholder="All Copies"
+                    showCounts={true}
+                    searchPlaceholder="Search status..."
+                  />
+                </div>
 
                 {(filters.genre || filters.availability) && (
                   <button
                     onClick={clearAllFilters}
-                    className="px-4 py-2 bg-rose-500/20 border border-rose-500/30 rounded-xl text-[9px] font-black uppercase tracking-widest text-rose-400 hover:bg-rose-500/30 transition-all"
+                    className="px-5 py-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-[9px] font-black uppercase tracking-widest text-rose-400 hover:bg-rose-500/30 transition-all self-end"
                   >
                     Clear Filters
                   </button>
