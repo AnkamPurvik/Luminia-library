@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, where, getDoc } from 'firebase/firestore';
+import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, where, getDoc, getDocs } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType, logActivity } from '../lib/firebase';
 import { Book, UserProfile } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -9,7 +9,7 @@ import {
   Package, BookOpen, Users, AlertCircle, TrendingUp,
   X, Save, Hash, Tag, Type, Image as ImageIcon, Sparkles,
   History, RotateCcw, Shield, Activity, Calendar, Clock, ArrowRight,
-  CheckCircle2, MessageCircle
+  CheckCircle2, MessageCircle, Database
 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { AdminSupportInbox } from '../components/ui/AdminSupportInbox';
@@ -48,6 +48,67 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
     message: '',
     type: 'default'
   });
+
+  const [isMigrating, setIsMigrating] = useState(false);
+
+  const handleMigrateBooks = async () => {
+    if (!user) {
+      toast.error('You must be logged in as an admin.');
+      return;
+    }
+    if (!window.confirm('This will update all books in the database to add lowercase fields and search keywords. Continue?')) {
+      return;
+    }
+    setIsMigrating(true);
+    const toastId = toast.loading('Migrating book records...');
+    try {
+      const snapshot = await getDocs(collection(db, 'books'));
+      let migratedCount = 0;
+      
+      for (const bookDoc of snapshot.docs) {
+        const book = bookDoc.data() as Book;
+        const updates: any = {};
+        
+        updates.titleLower = book.title?.toLowerCase() || "";
+        updates.authorLower = book.author?.toLowerCase() || "";
+        updates.genreLower = book.genre?.toLowerCase() || "";
+        
+        const keywords = new Set<string>();
+        const addCleanKeywords = (text: string) => {
+          if (!text) return;
+          text.toLowerCase().split(/\s+/).forEach((k: string) => {
+            const clean = k.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
+            if (clean) keywords.add(clean);
+          });
+        };
+
+        addCleanKeywords(book.title);
+        addCleanKeywords(book.author);
+        addCleanKeywords(book.genre);
+        
+        book.isbn?.split("").forEach((char: string, i: number) => {
+          if (i < 10) keywords.add(char);
+        });
+        
+        if (book.title) keywords.add(book.title.toLowerCase().trim());
+        if (book.author) keywords.add(book.author.toLowerCase().trim());
+        if (book.genre) keywords.add(book.genre.toLowerCase().trim());
+        if (book.isbn) keywords.add(book.isbn.toLowerCase().trim());
+        
+        updates.searchKeywords = Array.from(keywords);
+        
+        await updateDoc(doc(db, 'books', bookDoc.id), updates);
+        migratedCount++;
+      }
+      
+      toast.success(`Successfully migrated ${migratedCount} books!`, { id: toastId });
+    } catch (err: any) {
+      console.error('Migration failed:', err);
+      toast.error(`Migration failed: ${err.message}`, { id: toastId });
+    } finally {
+      setIsMigrating(false);
+    }
+  };
 
   // Form State
   const [formData, setFormData] = useState<Partial<Book>>({
@@ -457,6 +518,18 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
         </div>
         
         <div className="flex gap-4">
+          <button 
+            onClick={handleMigrateBooks}
+            disabled={isMigrating}
+            className="inline-flex items-center px-6 py-4 bg-white/5 border border-white/10 text-slate-300 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-white/10 hover:text-white transition-all shadow-xl active:scale-95 group disabled:opacity-50"
+          >
+            {isMigrating ? (
+              <Loader2 size={16} className="mr-3 text-amber-500 animate-spin" />
+            ) : (
+              <Database size={16} className="mr-3 text-amber-500 group-hover:scale-110 transition-transform" />
+            )}
+            Migrate Search
+          </button>
           <button 
             onClick={() => navigate('/admin/timeline')}
             className="inline-flex items-center px-6 py-4 bg-white/5 border border-white/10 text-slate-300 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:bg-white/10 hover:text-white transition-all shadow-xl active:scale-95 group"

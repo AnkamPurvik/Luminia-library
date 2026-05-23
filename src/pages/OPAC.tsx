@@ -1,13 +1,14 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, onSnapshot, query, addDoc, doc, updateDoc, where, getDocs, getDoc, limit } from 'firebase/firestore';
-import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import { collection, addDoc, doc, updateDoc, where, getDocs, getDoc, query } from 'firebase/firestore';
+import { signInWithPopup, GoogleAuthProvider, User as FirebaseUser } from 'firebase/auth';
 import { db, auth, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Book } from '../types';
 import { BookCard } from '../components/books/BookCard';
-import { Search, Filter, Loader2, Library, BookX, Database, LogIn, LogOut, Zap, Shield, Sparkles, RefreshCw } from 'lucide-react';
+import { Search, Loader2, Library, BookX, LogIn, Zap, Shield, Sparkles, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from '../components/ui/Modal';
+import { useBookSearch } from '../hooks/useBookSearch';
 import toast from 'react-hot-toast';
 
 const SAMPLE_BOOKS = [
@@ -53,14 +54,30 @@ const SAMPLE_BOOKS = [
   }
 ];
 
-export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlobalSearch, user }: { searchQuery: string, onSearchChange: (val: string) => void, user: FirebaseUser | null }) {
-  const [books, setBooks] = useState<Book[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlobalSearch, user }: { 
+  searchQuery: string, 
+  onSearchChange: (val: string) => void, 
+  user: FirebaseUser | null 
+}) {
   const navigate = useNavigate();
-  const [booksLimit, setBooksLimit] = useState(8);
-  const [hasMore, setHasMore] = useState(false);
+  
+  const { 
+    books, 
+    isLoading, 
+    hasMore, 
+    totalCount,
+    search, 
+    loadMore,
+    suggestions,
+    clearSearch
+  } = useBookSearch(12);
+  
   const [isSeeding, setIsSeeding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [localSearch, setLocalSearch] = useState(globalSearch);
+  const [filters, setFilters] = useState<{ genre?: string; author?: string; availability?: 'available' | 'unavailable' | 'all' }>({});
+
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
     title: string;
@@ -75,45 +92,65 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     type: 'default'
   });
 
-  // Redundant auth listener removed — managed in App.tsx
-
+  // Perform search when globalSearch or filters change
   useEffect(() => {
-    // Catalog is only visible to authenticated users per rules
-    if (!user) {
-      setIsLoading(false);
-      return;
+    if (globalSearch !== localSearch) {
+      setLocalSearch(globalSearch);
     }
+    // Catalog is only visible/searchable to authenticated users
+    if (user) {
+      search(globalSearch, filters);
+    }
+  }, [globalSearch, filters, user, search]);
 
-    const q = query(collection(db, 'books'), limit(booksLimit + 1));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-        const docs = snapshot.docs;
-        const more = docs.length > booksLimit;
-        setHasMore(more);
-        
-        const booksData = docs.slice(0, booksLimit).map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        })) as Book[];
-        
-        setBooks(booksData);
-        setIsLoading(false);
-        setError(null); // Clear error on success
-      },
-      (err) => {
-        console.error('Error fetching books:', err);
-        setError('Failed to load library catalog. Please check your connection.');
-        setIsLoading(false);
-      }
-    );
+  const handleSearchChange = (value: string) => {
+    setLocalSearch(value);
+    setShowSuggestions(true);
+    
+    // Update global search state
+    if (setGlobalSearch) {
+      setGlobalSearch(value);
+    }
+  };
 
-    return () => unsubscribe();
-  }, [user, booksLimit]);
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setShowSuggestions(false);
+    search(localSearch, filters);
+  };
+
+  const handleSuggestionClick = (suggestion: string) => {
+    const cleanSuggestion = suggestion.replace(' (Author)', '');
+    setLocalSearch(cleanSuggestion);
+    setShowSuggestions(false);
+    if (setGlobalSearch) {
+      setGlobalSearch(cleanSuggestion);
+    }
+    search(cleanSuggestion, filters);
+  };
+
+  const handleFilterChange = (key: string, value: string) => {
+    const newFilters = { ...filters, [key]: value === 'all' ? undefined : value };
+    setFilters(newFilters);
+  };
+
+  const clearAllFilters = () => {
+    setFilters({});
+  };
+
+  const handleClearSearch = () => {
+    setLocalSearch('');
+    if (setGlobalSearch) {
+      setGlobalSearch('');
+    }
+    clearSearch();
+  };
 
   const handleLogin = async () => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
+      toast.success('Successfully logged in!');
     } catch (err: any) {
       console.error('Login failed:', err);
       const errorMessage = err?.message || JSON.stringify(err);
@@ -133,8 +170,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     }
   };
 
-  const handleLogout = () => auth.signOut();
-
   const seedData = async () => {
     if (!user) {
       toast.error('You must be logged in as an admin to seed data.');
@@ -147,6 +182,8 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
         await addDoc(booksCol, book);
       }
       toast.success('Sample books added to the catalog!');
+      // Refresh search
+      search(localSearch, filters);
     } catch (err) {
       console.error('Error seeding data:', err);
       try {
@@ -254,6 +291,8 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
         });
         
         toast.success(`Successfully borrowed "${book.title}"!`);
+        // Refresh local book count
+        search(localSearch, filters);
       } else {
         // Reserve logic
         const reservationData = {
@@ -279,19 +318,8 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     }
   };
 
-  const filteredBooks = useMemo(() => {
-    const lowerQuery = globalSearch.toLowerCase();
-    return books.filter(book => 
-      book.title.toLowerCase().includes(lowerQuery) ||
-      book.author.toLowerCase().includes(lowerQuery) ||
-      book.isbn.toLowerCase().includes(lowerQuery) ||
-      book.genre.toLowerCase().includes(lowerQuery)
-    );
-  }, [books, globalSearch]);
-
   return (
     <div className="min-h-screen bg-bg-dark selection:bg-primary-accent/30">
-
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {!user ? (
           <div className="py-20 space-y-32">
@@ -395,37 +423,142 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
               </div>
             </div>
           </div>
-        ) : isLoading ? (
+        ) : isLoading && books.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-40">
             <div className="relative">
               <div className="absolute inset-0 bg-primary-accent/20 blur-2xl animate-pulse rounded-full"></div>
               <Loader2 className="h-12 w-12 text-primary-accent animate-spin relative z-10" />
             </div>
-            <p className="text-slate-500 font-black uppercase tracking-[0.3em] text-[10px] mt-8 animate-pulse">Loading Library Catalog...</p>
+            <p className="text-slate-500 font-black uppercase tracking-[0.3em] text-[10px] mt-8 animate-pulse">
+              Searching Library Catalog...
+            </p>
           </div>
         ) : error ? (
           <div className="bg-rose-500/10 border border-rose-500/20 rounded-[2rem] p-10 text-center backdrop-blur-xl">
             <p className="text-rose-400 font-black tracking-tight">{error}</p>
+            <button 
+              onClick={() => search(localSearch, filters)}
+              className="mt-4 px-6 py-2 bg-primary-accent/20 rounded-xl text-[10px] font-black uppercase tracking-widest text-primary-accent"
+            >
+              Retry
+            </button>
           </div>
         ) : (
           <div className="pt-8">
-            <div className="mb-10 flex items-center justify-between">
+            {/* Search Bar with Suggestions */}
+            <div className="mb-10 relative">
+              <form onSubmit={handleSearchSubmit} className="relative">
+                <div className="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
+                  <Search size={18} className="text-slate-500" />
+                </div>
+                <input
+                  type="text"
+                  value={localSearch}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  onFocus={() => setShowSuggestions(true)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 250)}
+                  placeholder="Search by title, author, genre, or ISBN..."
+                  className="w-full pl-12 pr-32 py-5 bg-white/5 border border-white/10 rounded-2xl focus:bg-white/10 focus:border-primary-accent/40 outline-none transition-all text-white font-medium placeholder:text-slate-600"
+                />
+                <div className="absolute inset-y-0 right-0 flex items-center gap-2 pr-3">
+                  {localSearch && (
+                    <button
+                      type="button"
+                      onClick={handleClearSearch}
+                      className="p-2 text-slate-500 hover:text-white transition-colors"
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="px-5 py-2 bg-primary-accent rounded-xl text-[9px] font-black uppercase tracking-widest text-white hover:bg-primary-accent/90 transition-all"
+                  >
+                    Search
+                  </button>
+                </div>
+              </form>
+
+              {/* Search Suggestions Dropdown */}
+              <AnimatePresence>
+                {showSuggestions && suggestions.length > 0 && localSearch.length >= 2 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="absolute top-full left-0 right-0 mt-2 bg-[#12121a]/95 backdrop-blur-xl rounded-2xl border border-white/10 overflow-hidden z-50 shadow-2xl"
+                  >
+                    {suggestions.map((suggestion, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleSuggestionClick(suggestion)}
+                        className="w-full px-5 py-3 text-left hover:bg-white/5 transition-colors flex items-center gap-3 border-b border-white/5 last:border-0"
+                      >
+                        <Search size={14} className="text-slate-500" />
+                        <span className="text-white text-sm">{suggestion}</span>
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Search Stats & Filters */}
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-col">
                 <h2 className="text-3xl font-black text-white tracking-tight uppercase">Library Catalog</h2>
                 <p className="text-slate-500 font-black uppercase tracking-[0.2em] text-[10px] mt-1">
-                  Exploring <span className="text-primary-accent font-black tracking-widest">{filteredBooks.length}</span> Active Titles
+                  Found <span className="text-primary-accent font-black tracking-widest">{totalCount}</span> Results
+                  {localSearch && ` for "${localSearch}"`}
                 </p>
+              </div>
+              
+              <div className="flex flex-wrap gap-3">
+                {/* Genre Filter */}
+                <select
+                  onChange={(e) => handleFilterChange('genre', e.target.value)}
+                  value={filters.genre || 'all'}
+                  className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest text-white outline-none focus:border-primary-accent"
+                >
+                  <option value="all">All Genres</option>
+                  <option value="fiction">Fiction</option>
+                  <option value="non-fiction">Non-Fiction</option>
+                  <option value="classic">Classic</option>
+                  <option value="dystopian">Dystopian</option>
+                  <option value="fantasy">Fantasy</option>
+                </select>
+
+                {/* Availability Filter */}
+                <select
+                  onChange={(e) => handleFilterChange('availability', e.target.value)}
+                  value={filters.availability || 'all'}
+                  className="px-4 py-2 bg-white/5 border border-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest text-white outline-none focus:border-primary-accent"
+                >
+                  <option value="all">All Copies</option>
+                  <option value="available">Available Now</option>
+                  <option value="unavailable">Currently Unavailable</option>
+                </select>
+
+                {(filters.genre || filters.availability) && (
+                  <button
+                    onClick={clearAllFilters}
+                    className="px-4 py-2 bg-rose-500/20 border border-rose-500/30 rounded-xl text-[9px] font-black uppercase tracking-widest text-rose-400 hover:bg-rose-500/30 transition-all"
+                  >
+                    Clear Filters
+                  </button>
+                )}
               </div>
             </div>
 
+            {/* Book Grid */}
             <AnimatePresence mode="popLayout">
-              {filteredBooks.length > 0 ? (
+              {books.length > 0 ? (
                 <div className="flex flex-col items-center gap-12 w-full">
                   <motion.div 
                     layout
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 w-full"
                   >
-                    {filteredBooks.map((book) => (
+                    {books.map((book) => (
                       <BookCard 
                         key={book.id} 
                         book={book} 
@@ -433,34 +566,40 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
                       />
                     ))}
                   </motion.div>
+                  
                   {hasMore && (
                     <button 
-                      onClick={() => setBooksLimit(prev => prev + 8)}
-                      className="px-10 py-5 bg-white/5 text-white/85 hover:text-white rounded-3xl font-black uppercase tracking-[0.25em] text-[10px] hover:bg-white/10 transition-all border border-white/5 hover:scale-102 active:scale-98 shadow-xl shadow-black/10 flex items-center gap-3"
+                      onClick={loadMore}
+                      disabled={isLoading}
+                      className="px-10 py-5 bg-white/5 text-white/85 hover:text-white rounded-3xl font-black uppercase tracking-[0.25em] text-[10px] hover:bg-white/10 transition-all border border-white/5 hover:scale-102 active:scale-98 shadow-xl shadow-black/10 flex items-center gap-3 disabled:opacity-50"
                     >
-                      <RefreshCw className="h-3 w-3 animate-spin-slow" />
-                      Load More Titles
+                      {isLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Load More Titles ({books.length} / {totalCount})
                     </button>
                   )}
                 </div>
-              ) : (
+              ) : !isLoading && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   className="flex flex-col items-center justify-center py-20 text-center"
                 >
-                  <div className="bg-slate-100 p-4 rounded-full mb-4">
-                    <BookX size={48} className="text-slate-400" />
+                  <div className="bg-white/5 p-4 rounded-full mb-4">
+                    <BookX size={48} className="text-slate-500" />
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-900 mb-1">No books found</h3>
+                  <h3 className="text-lg font-black text-white mb-2 uppercase tracking-tight">No books found</h3>
                   <p className="text-slate-500 max-w-xs">
-                    We couldn't find any books matching "{globalSearch}". Try adjusting your search terms.
+                    We couldn't find any books matching "{localSearch}". Try different keywords or browse all books.
                   </p>
                   <button 
-                    onClick={() => setGlobalSearch('')}
-                    className="mt-4 text-primary-accent font-black uppercase tracking-widest text-[10px] hover:text-white transition-colors border border-primary-accent/30 px-6 py-2 rounded-full"
+                    onClick={handleClearSearch}
+                    className="mt-6 text-primary-accent font-black uppercase tracking-widest text-[10px] hover:text-white transition-colors border border-primary-accent/30 px-6 py-2 rounded-full"
                   >
-                    Clear search
+                    Browse All Books
                   </button>
                 </motion.div>
               )}
