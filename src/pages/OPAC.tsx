@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, doc, updateDoc, where, getDocs, getDoc, query } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, doc, updateDoc, where, getDocs, getDoc, query } from 'firebase/firestore';
 import { signInWithPopup, GoogleAuthProvider, User as FirebaseUser } from 'firebase/auth';
 import { db, auth, handleFirestoreError, OperationType } from '../lib/firebase';
 import { Book } from '../types';
@@ -8,7 +8,6 @@ import { BookCard } from '../components/books/BookCard';
 import { Search, Loader2, Library, BookX, LogIn, Zap, Shield, Sparkles, RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Modal } from '../components/ui/Modal';
-import { useBookSearch } from '../hooks/useBookSearch';
 import toast from 'react-hot-toast';
 
 const SAMPLE_BOOKS = [
@@ -61,22 +60,14 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
 }) {
   const navigate = useNavigate();
   
-  const { 
-    books, 
-    isLoading, 
-    hasMore, 
-    totalCount,
-    search, 
-    loadMore,
-    suggestions,
-    clearSearch
-  } = useBookSearch(12);
-  
-  const [isSeeding, setIsSeeding] = useState(false);
+  const [allBooks, setAllBooks] = useState<Book[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isSeeding, setIsSeeding] = useState(false);
   const [localSearch, setLocalSearch] = useState(globalSearch);
   const [filters, setFilters] = useState<{ genre?: string; author?: string; availability?: 'available' | 'unavailable' | 'all' }>({});
+  const [limitVal, setLimitVal] = useState(12);
 
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
@@ -92,16 +83,102 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     type: 'default'
   });
 
-  // Perform search when globalSearch or filters change
+  // Fetch all books via real-time onSnapshot listener
+  useEffect(() => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    const booksRef = collection(db, 'books');
+    const unsubscribe = onSnapshot(booksRef, 
+      (snapshot) => {
+        const booksData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as Book[];
+        setAllBooks(booksData);
+        setIsLoading(false);
+        setError(null);
+      },
+      (err) => {
+        console.error('Error fetching books:', err);
+        setError('Failed to load library catalog. Please check your connection.');
+        setIsLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user]);
+
+  // Synchronize local search with global search term changes
   useEffect(() => {
     if (globalSearch !== localSearch) {
       setLocalSearch(globalSearch);
     }
-    // Catalog is only visible/searchable to authenticated users
-    if (user) {
-      search(globalSearch, filters);
+  }, [globalSearch]);
+
+  // Dynamically filter books on the client
+  const filteredBooks = useMemo(() => {
+    let result = allBooks;
+    
+    // Apply search query
+    if (localSearch && localSearch.trim()) {
+      const searchLower = localSearch.toLowerCase().trim();
+      result = result.filter(book => 
+        book.title?.toLowerCase().includes(searchLower) ||
+        book.author?.toLowerCase().includes(searchLower) ||
+        book.genre?.toLowerCase().includes(searchLower) ||
+        book.isbn?.toLowerCase().includes(searchLower)
+      );
     }
-  }, [globalSearch, filters, user, search]);
+    
+    // Apply availability filter
+    if (filters.availability === 'available') {
+      result = result.filter(book => book.availableCopies > 0);
+    } else if (filters.availability === 'unavailable') {
+      result = result.filter(book => book.availableCopies === 0);
+    }
+
+    // Apply genre filter
+    if (filters.genre && filters.genre !== 'all') {
+      result = result.filter(book => book.genre?.toLowerCase() === filters.genre?.toLowerCase());
+    }
+
+    // Apply author filter
+    if (filters.author && filters.author !== 'all') {
+      result = result.filter(book => book.author?.toLowerCase().includes(filters.author?.toLowerCase()));
+    }
+
+    return result;
+  }, [allBooks, localSearch, filters]);
+
+  // Dynamically compute suggestions
+  const suggestions = useMemo(() => {
+    if (!localSearch || localSearch.trim().length < 2) return [];
+    
+    const searchLower = localSearch.toLowerCase().trim();
+    const suggestionsSet = new Set<string>();
+    
+    allBooks.forEach(book => {
+      if (book.title?.toLowerCase().includes(searchLower)) {
+        suggestionsSet.add(book.title);
+      }
+      if (book.author?.toLowerCase().includes(searchLower)) {
+        suggestionsSet.add(`${book.author} (Author)`);
+      }
+    });
+    
+    return Array.from(suggestionsSet).slice(0, 8);
+  }, [allBooks, localSearch]);
+
+  const paginatedBooks = useMemo(() => {
+    return filteredBooks.slice(0, limitVal);
+  }, [filteredBooks, limitVal]);
+
+  const hasMore = filteredBooks.length > limitVal;
+  const totalCount = filteredBooks.length;
 
   const handleSearchChange = (value: string) => {
     setLocalSearch(value);
@@ -116,7 +193,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowSuggestions(false);
-    search(localSearch, filters);
   };
 
   const handleSuggestionClick = (suggestion: string) => {
@@ -126,7 +202,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     if (setGlobalSearch) {
       setGlobalSearch(cleanSuggestion);
     }
-    search(cleanSuggestion, filters);
   };
 
   const handleFilterChange = (key: string, value: string) => {
@@ -143,7 +218,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
     if (setGlobalSearch) {
       setGlobalSearch('');
     }
-    clearSearch();
   };
 
   const handleLogin = async () => {
@@ -182,8 +256,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
         await addDoc(booksCol, book);
       }
       toast.success('Sample books added to the catalog!');
-      // Refresh search
-      search(localSearch, filters);
     } catch (err) {
       console.error('Error seeding data:', err);
       try {
@@ -252,7 +324,7 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
       return;
     }
 
-    const book = books.find(b => b.id === bookId);
+    const book = allBooks.find(b => b.id === bookId);
     if (!book) {
       console.error('Book not found in state:', bookId);
       return;
@@ -291,8 +363,6 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
         });
         
         toast.success(`Successfully borrowed "${book.title}"!`);
-        // Refresh local book count
-        search(localSearch, filters);
       } else {
         // Reserve logic
         const reservationData = {
@@ -423,21 +493,24 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
               </div>
             </div>
           </div>
-        ) : isLoading && books.length === 0 ? (
+        ) : isLoading && allBooks.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-40">
             <div className="relative">
               <div className="absolute inset-0 bg-primary-accent/20 blur-2xl animate-pulse rounded-full"></div>
               <Loader2 className="h-12 w-12 text-primary-accent animate-spin relative z-10" />
             </div>
             <p className="text-slate-500 font-black uppercase tracking-[0.3em] text-[10px] mt-8 animate-pulse">
-              Searching Library Catalog...
+              Loading Library Catalog...
             </p>
           </div>
         ) : error ? (
           <div className="bg-rose-500/10 border border-rose-500/20 rounded-[2rem] p-10 text-center backdrop-blur-xl">
             <p className="text-rose-400 font-black tracking-tight">{error}</p>
             <button 
-              onClick={() => search(localSearch, filters)}
+              onClick={() => {
+                setIsLoading(true);
+                setError(null);
+              }}
               className="mt-4 px-6 py-2 bg-primary-accent/20 rounded-xl text-[10px] font-black uppercase tracking-widest text-primary-accent"
             >
               Retry
@@ -552,13 +625,13 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
 
             {/* Book Grid */}
             <AnimatePresence mode="popLayout">
-              {books.length > 0 ? (
+              {paginatedBooks.length > 0 ? (
                 <div className="flex flex-col items-center gap-12 w-full">
                   <motion.div 
                     layout
                     className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 w-full"
                   >
-                    {books.map((book) => (
+                    {paginatedBooks.map((book) => (
                       <BookCard 
                         key={book.id} 
                         book={book} 
@@ -569,7 +642,7 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
                   
                   {hasMore && (
                     <button 
-                      onClick={loadMore}
+                      onClick={() => setLimitVal(prev => prev + 12)}
                       disabled={isLoading}
                       className="px-10 py-5 bg-white/5 text-white/85 hover:text-white rounded-3xl font-black uppercase tracking-[0.25em] text-[10px] hover:bg-white/10 transition-all border border-white/5 hover:scale-102 active:scale-98 shadow-xl shadow-black/10 flex items-center gap-3 disabled:opacity-50"
                     >
@@ -578,11 +651,11 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
                       ) : (
                         <RefreshCw className="h-3 w-3" />
                       )}
-                      Load More Titles ({books.length} / {totalCount})
+                      Load More Titles ({paginatedBooks.length} / {totalCount})
                     </button>
                   )}
                 </div>
-              ) : !isLoading && (
+              ) : (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
