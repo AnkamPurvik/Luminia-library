@@ -49,11 +49,11 @@ function AppContent({
   const location = useLocation();
   const isAdmin = profile?.role === 'admin';
 
-  // Standalone pages — render WITHOUT app shell (no sidebar/header)
-  const standaloneRoutes = ['/', '/login'];
-  const isStandalonePath = !user && standaloneRoutes.includes(location.pathname);
+  // Standalone pages (Public Home & Login) — render WITHOUT App Shell
+  const isPublicHome = !user && location.pathname === '/';
+  const isLoginPage = location.pathname === '/login';
 
-  if (isStandalonePath || location.pathname === '/login') {
+  if (isPublicHome || isLoginPage) {
     return (
       <Suspense fallback={
         <div className="min-h-screen bg-bg-dark flex flex-col items-center justify-center">
@@ -61,24 +61,15 @@ function AppContent({
         </div>
       }>
         <Routes>
-          {/* Public Home — standalone landing */}
-          <Route 
-            path="/" 
-            element={user ? <Navigate to="/" replace /> : <PublicHome />} 
-          />
-          {/* Login — standalone */}
-          <Route 
-            path="/login" 
-            element={user ? <Navigate to={(location.state as any)?.from?.pathname || "/"} replace /> : <Login />} 
-          />
-          {/* Catch-all for unauthenticated: redirect to public home */}
+          <Route path="/" element={user ? <Navigate to="/" replace /> : <PublicHome />} />
+          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     );
   }
 
-  // Authenticated App Shell
+  // Authenticated App Shell Layout
   return (
     <div className="h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-hidden flex">
       <Toaster position="top-center" />
@@ -110,26 +101,26 @@ function AppContent({
               <Route path="/book/:id" element={<BookDetail user={user} profile={profile} />} />
 
               {/* Protected User Routes */}
-              <Route path="/dashboard" element={<UserDashboard user={user} profile={profile} />} />
-              <Route path="/notifications" element={<NotificationCenter />} />
-              <Route path="/pro" element={<LuminaPro user={user} profile={profile} />} />
-              <Route path="/settings" element={<Settings />} />
+              <Route path="/dashboard" element={user ? <UserDashboard user={user} profile={profile} /> : <Navigate to="/login" replace />} />
+              <Route path="/notifications" element={user ? <NotificationCenter /> : <Navigate to="/login" replace />} />
+              <Route path="/pro" element={user ? <LuminaPro user={user} profile={profile} /> : <Navigate to="/login" replace />} />
+              <Route path="/settings" element={user ? <Settings /> : <Navigate to="/login" replace />} />
 
               {/* Protected Admin Routes */}
               <Route 
                 path="/admin" 
-                element={isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" replace />} 
+                element={user ? (isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" replace />) : <Navigate to="/login" replace />} 
               />
               <Route 
                 path="/admin/book/:id" 
-                element={isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" replace />} 
+                element={user ? (isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" replace />) : <Navigate to="/login" replace />} 
               />
               <Route 
                 path="/admin/timeline" 
-                element={isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" replace />} 
+                element={user ? (isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" replace />) : <Navigate to="/login" replace />} 
               />
 
-              {/* Login redirect if already authenticated */}
+              {/* Login fallback */}
               <Route path="/login" element={<Navigate to="/" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
