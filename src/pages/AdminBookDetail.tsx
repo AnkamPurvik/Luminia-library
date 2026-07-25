@@ -19,7 +19,7 @@ interface TransactionLog {
   borrowed_at: string;
   returned_at?: string;
   expected_return: string;
-  status: 'borrowed' | 'returned' | 'overdue';
+  status: 'borrowed' | 'pending_return' | 'returned' | 'overdue';
 }
 
 import { User as FirebaseUser } from 'firebase/auth';

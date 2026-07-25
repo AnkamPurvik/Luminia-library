@@ -31,11 +31,18 @@ export interface Transaction {
   bookId: string;
   issueDate: string;
   dueDate: string;
+  expected_return?: string;
+  borrowed_at?: string;
   original_due_date?: string;
   updated_due_date?: string;
   returnDate?: string;
+  returned_at?: string;
   fineAmount: number;
-  status: 'borrowed' | 'returned' | 'overdue';
+  status: 'borrowed' | 'pending_return' | 'returned' | 'overdue';
+  return_requested_at?: string;
+  payment_amount?: number;
+  payment_method?: 'cash' | 'upi' | 'card' | 'waived';
+  approved_by?: string;
 }
 
 export interface ChatMessage {
@@ -66,7 +73,13 @@ export interface Reservation {
   userId: string;
   bookId: string;
   reservationDate: string;
-  status: 'pending' | 'fulfilled' | 'cancelled';
+  status: 'pending' | 'ready' | 'fulfilled' | 'expired' | 'cancelled';
+  pickupExpiresAt?: string;
+  notifiedAt?: string;
+  userName?: string;
+  userEmail?: string;
+  bookTitle?: string;
+  bookCover?: string;
   isPro?: boolean;
 }
 

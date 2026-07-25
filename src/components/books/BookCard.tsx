@@ -1,14 +1,15 @@
 import { Book } from '../../types';
 import { motion } from 'motion/react';
-import { BookOpen, User, Hash, Tag } from 'lucide-react';
+import { BookOpen, User, Tag, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 interface BookCardProps {
   book: Book;
   onReserve?: (bookId: string) => void;
+  isProcessing?: boolean;
 }
 
-export function BookCard({ book, onReserve }: BookCardProps) {
+export function BookCard({ book, onReserve, isProcessing }: BookCardProps) {
   const isAvailable = book.availableCopies > 0;
 
   return (
@@ -67,17 +68,31 @@ export function BookCard({ book, onReserve }: BookCardProps) {
 
       <div className="p-6 pt-0">
         <button
+          disabled={isProcessing}
           onClick={(e) => {
             e.preventDefault();
-            onReserve?.(book.id);
+            if (!isProcessing) {
+              onReserve?.(book.id);
+            }
           }}
-          className={`w-full py-4 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-xl active:scale-[0.95] ${
-            isAvailable
+          className={`w-full py-4 rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all shadow-xl active:scale-[0.95] flex items-center justify-center gap-2 ${
+            isProcessing
+              ? 'bg-slate-700/80 text-slate-400 cursor-not-allowed opacity-75 shadow-none'
+              : isAvailable
               ? 'bg-primary-accent text-white hover:bg-primary-accent/90 shadow-primary-accent/20'
               : 'bg-amber-500 text-white hover:bg-amber-600 shadow-amber-500/20'
           }`}
         >
-          {isAvailable ? 'Borrow' : 'Reserve Book'}
+          {isProcessing ? (
+            <>
+              <Loader2 className="animate-spin h-3.5 w-3.5" />
+              <span>Processing...</span>
+            </>
+          ) : isAvailable ? (
+            'Borrow'
+          ) : (
+            'Reserve Book'
+          )}
         </button>
       </div>
     </motion.div>

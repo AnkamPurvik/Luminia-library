@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { doc, getDoc, collection, query, where, getDocs, limit, orderBy, addDoc, updateDoc } from 'firebase/firestore';
 import { db, auth, logActivity } from '../lib/firebase';
@@ -21,36 +21,43 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const isProcessingRef = useRef(false);
   const { unitsSystem } = useSettings();
 
   useEffect(() => {
     const fetchBookData = async () => {
       if (!id) return;
+      
+      // 1. Primary Book Fetch (accessible to all users)
       try {
         const bookDoc = await getDoc(doc(db, 'books', id));
         if (bookDoc.exists()) {
           setBook({ id: bookDoc.id, ...bookDoc.data() } as Book);
-          
-          // Fetch recent borrowing history for this book
-          const historyQuery = query(
-            collection(db, 'transactions'),
-            where('bookId', '==', id),
-            limit(20)
-          );
-          const historySnap = await getDocs(historyQuery);
-          const historyData = historySnap.docs
-            .map(d => ({ id: d.id, ...d.data() } as Transaction))
-            .sort((a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime())
-            .slice(0, 5);
-          setHistory(historyData);
         } else {
-          setError('Book not found');
+          setError('Book not found.');
+          return;
         }
       } catch (err) {
         console.error('Error fetching book details:', err);
         setError('Failed to load book details.');
+        return;
       } finally {
         setIsLoading(false);
+      }
+
+      // 2. Secondary History Fetch (non-blocking, gracefully fails for non-admins)
+      try {
+        const q = query(
+          collection(db, 'transactions'),
+          where('bookId', '==', id),
+          orderBy('issueDate', 'desc'),
+          limit(5)
+        );
+        const historySnap = await getDocs(q);
+        const historyData = historySnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Transaction[];
+        setHistory(historyData);
+      } catch (historyErr) {
+        console.log('Transaction history restricted for non-admin:', historyErr);
       }
     };
 
@@ -65,8 +72,37 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
     }
     if (!book) return;
 
+    // Synchronous Lock Guard
+    if (isProcessingRef.current || isProcessing) return;
+    isProcessingRef.current = true;
     setIsProcessing(true);
+
     try {
+      // 1. Check duplicate active loan
+      const activeLoanQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', user.uid),
+        where('bookId', '==', book.id),
+        where('status', 'in', ['borrowed', 'pending_return', 'overdue'])
+      );
+      const activeLoanSnap = await getDocs(activeLoanQuery);
+      if (!activeLoanSnap.empty) {
+        toast.error('You already have an active loan or pending return for this book!');
+        return;
+      }
+
+      // 2. Fetch fresh book availability
+      const bookSnap = await getDoc(doc(db, 'books', book.id));
+      if (!bookSnap.exists()) {
+        toast.error('Book not found.');
+        return;
+      }
+      const freshAvailable = bookSnap.data().availableCopies ?? 0;
+      if (freshAvailable <= 0) {
+        toast.error('This book is currently out of stock.');
+        return;
+      }
+
       const dueDate = new Date();
       dueDate.setDate(dueDate.getDate() + 14);
 
@@ -90,11 +126,11 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
       });
 
       await updateDoc(doc(db, 'books', book.id), {
-        availableCopies: book.availableCopies - 1
+        availableCopies: Math.max(0, freshAvailable - 1)
       });
 
       // Refresh local state
-      setBook(prev => prev ? { ...prev, availableCopies: prev.availableCopies - 1 } : null);
+      setBook(prev => prev ? { ...prev, availableCopies: Math.max(0, freshAvailable - 1) } : null);
       await logActivity({
         type: 'user',
         user: { name: realName || 'Member' },
@@ -103,10 +139,11 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
         status: 'SUCCESS'
       });
       toast.success('Book successfully borrowed!');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Borrow error:', err);
-      toast.error('Failed to borrow book.');
+      toast.error(`Failed to borrow book: ${err.message || 'Please try again.'}`);
     } finally {
+      isProcessingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -119,8 +156,24 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
     }
     if (!book) return;
 
+    if (isProcessingRef.current || isProcessing) return;
+    isProcessingRef.current = true;
     setIsProcessing(true);
+
     try {
+      // Check duplicate reservation
+      const existingResQuery = query(
+        collection(db, 'reservations'),
+        where('userId', '==', user.uid),
+        where('bookId', '==', book.id),
+        where('status', '==', 'pending')
+      );
+      const existingResSnap = await getDocs(existingResQuery);
+      if (!existingResSnap.empty) {
+        toast.error('You have already reserved this book!');
+        return;
+      }
+
       await addDoc(collection(db, 'reservations'), {
         userId: user.uid,
         bookId: book.id,
@@ -142,10 +195,11 @@ export default function BookDetail({ user, profile }: { user: FirebaseUser | nul
         icon: 'ℹ️',
         className: 'text-primary-accent',
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Reserve error:', err);
-      toast.error('Failed to reserve book.');
+      toast.error(`Failed to reserve book: ${err.message || 'Please try again.'}`);
     } finally {
+      isProcessingRef.current = false;
       setIsProcessing(false);
     }
   };

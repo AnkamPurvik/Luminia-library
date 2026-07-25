@@ -58,11 +58,11 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
       return;
     }
 
-    // Fetch borrowed transactions
+    // Fetch borrowed transactions including pending_return status
     const q = query(
       collection(db, 'transactions'),
       where('userId', '==', user.uid),
-      where('status', 'in', ['borrowed', 'overdue'])
+      where('status', 'in', ['borrowed', 'pending_return', 'overdue'])
     );
 
     const transUnsub = onSnapshot(q, (snapshot) => {
@@ -97,7 +97,7 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
     const resQ = query(
       collection(db, 'reservations'),
       where('userId', '==', user.uid),
-      where('status', '==', 'pending')
+      where('status', 'in', ['pending', 'ready'])
     );
 
     const resUnsub = onSnapshot(resQ, (snapshot) => {
@@ -161,91 +161,24 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
   const handleReturnAction = async (transaction: any) => {
     setIsReturning(transaction.id);
     try {
-      const returnDate = new Date().toISOString();
-      const fine = transaction.dueDate ? calculateFine(transaction.dueDate) : 0;
+      const returnRequestedAt = new Date().toISOString();
 
-      // 1. Update Transaction
       await updateDoc(doc(db, 'transactions', transaction.id), {
-        status: 'returned',
-        returnDate: returnDate,
-        fineAmount: fine
+        status: 'pending_return',
+        return_requested_at: returnRequestedAt
       });
 
-      // 2. Update Book Availability
-      const bookRef = doc(db, 'books', transaction.bookId);
-      const bookSnap = await getDoc(bookRef);
-      let newAvailable = 0;
-      
-      if (bookSnap.exists()) {
-        const bookData = bookSnap.data();
-        newAvailable = (bookData?.availableCopies || 0) + 1;
-        await updateDoc(bookRef, {
-          availableCopies: newAvailable
-        });
-        await logActivity({
-          type: 'user',
-          user: { name: auth.currentUser?.displayName || 'Member' },
-          action: `Returned book: ${bookData?.title || 'Unknown'}`,
-          details: `Transaction ID: ${transaction.id}`,
-          status: 'SUCCESS'
-        });
-      }
+      await logActivity({
+        type: 'user',
+        user: { name: profile?.name || auth.currentUser?.displayName || 'Member' },
+        action: `Requested return for book: ${transaction.bookTitle || 'Borrowed Book'}`,
+        details: `Pending Admin Approval & Payment Collection`,
+        status: 'INFO'
+      });
 
-      // 3. Check for Reservations (Pro Priority)
-      if (newAvailable > 0) {
-        // Try to find the oldest Pro reservation first
-        let resQ = query(
-          collection(db, 'reservations'),
-          where('bookId', '==', transaction.bookId),
-          where('status', '==', 'pending'),
-          where('isPro', '==', true),
-          orderBy('reservationDate', 'asc'),
-          limit(1)
-        );
-        let resSnap = await getDocs(resQ);
-        
-        // If no Pro user found, do a general query
-        if (resSnap.empty) {
-          resQ = query(
-            collection(db, 'reservations'),
-            where('bookId', '==', transaction.bookId),
-            where('status', '==', 'pending'),
-            orderBy('reservationDate', 'asc'),
-            limit(1)
-          );
-          resSnap = await getDocs(resQ);
-        }
-        
-        if (!resSnap.empty) {
-          const oldestRes = resSnap.docs[0];
-          const resData = oldestRes.data();
-          
-          const expiresAt = new Date();
-          expiresAt.setHours(expiresAt.getHours() + 24);
-
-          await addDoc(collection(db, 'notifications'), {
-            userId: resData.userId,
-            bookId: transaction.bookId,
-            bookTitle: transaction.bookTitle || 'A reserved book',
-            message: `The book "${transaction.bookTitle || 'you reserved'}" is now available! Click below to borrow it immediately.`,
-            type: 'availability',
-            priority: 'high',
-            read: false,
-            createdAt: new Date().toISOString(),
-            expiresAt: expiresAt.toISOString(),
-            canOneClickBorrow: true,
-            reservationId: oldestRes.id
-          });
-        }
-      }
-
-      toast.success('Book returned successfully!');
-      if (fine > 0) {
-        toast(`Overdue fine of ₹${fine} applied.`, { icon: '💰' });
-      }
-    } catch (err: any) {
-      console.error('Return error:', err);
-      toast.error(`Failed to return book: ${err.message || 'Please try again.'}`);
+      toast.success('Return requested! Present the physical book at the library counter for staff approval.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `transactions/${transaction.id}`);
     } finally {
       setIsReturning(null);
     }
@@ -259,23 +192,43 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
 
     setModalConfig({
       isOpen: true,
-      title: 'Return Book',
+      title: 'Request Return',
       message: (
-        <p>Are you sure you want to return <span className="font-bold text-slate-900">"{transaction.bookTitle}"</span>? This will make the book available for others.</p>
+        <p>Are you sure you want to request return for <span className="font-bold text-slate-900">"{transaction.bookTitle}"</span>? Please present the physical book at the library desk for staff approval.</p>
       ),
       type: 'warning',
-      confirmLabel: 'Return Book',
+      confirmLabel: 'Request Return',
       onConfirm: () => handleReturnAction(transaction)
     });
   };
 
+  const [processingNotifId, setProcessingNotifId] = useState<string | null>(null);
+  const processingNotifRef = useRef<Set<string>>(new Set());
+
   const handleOneClickBorrow = async (notif: any) => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user || !notif?.id) return;
+
+    if (processingNotifRef.current.has(notif.id)) return;
+    processingNotifRef.current.add(notif.id);
+    setProcessingNotifId(notif.id);
 
     try {
       toast.loading('Processing borrow...', { id: 'one-click' });
       
+      // 0. Check duplicate active loan
+      const activeLoanQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', user.uid),
+        where('bookId', '==', notif.bookId),
+        where('status', 'in', ['borrowed', 'overdue'])
+      );
+      const activeLoanSnap = await getDocs(activeLoanQuery);
+      if (!activeLoanSnap.empty) {
+        toast.error('You already have an active loan for this book!', { id: 'one-click' });
+        return;
+      }
+
       // 1. Create Transaction
       const dueDate = new Date();
       dueDate.setDate(dueDate.getDate() + 14);
@@ -284,6 +237,9 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
         userId: user.uid,
         bookId: notif.bookId,
         bookTitle: notif.bookTitle,
+        borrowed_at: new Date().toISOString(),
+        expected_return: dueDate.toISOString(),
+        returned_at: null,
         issueDate: new Date().toISOString(),
         dueDate: dueDate.toISOString(),
         status: 'borrowed',
@@ -320,9 +276,12 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
       });
 
       toast.success('Book borrowed successfully!', { id: 'one-click' });
-    } catch (err) {
+    } catch (err: any) {
       console.error('One-click borrow error:', err);
-      toast.error('Failed to borrow book.', { id: 'one-click' });
+      toast.error(`Failed to borrow book: ${err.message || 'Please try again.'}`, { id: 'one-click' });
+    } finally {
+      processingNotifRef.current.delete(notif.id);
+      setProcessingNotifId(null);
     }
   };
 
@@ -588,11 +547,25 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
                       <div className="flex items-center gap-4 ml-6">
                         {notif.canOneClickBorrow && (
                           <button 
+                            disabled={processingNotifId === notif.id}
                             onClick={() => handleOneClickBorrow(notif)}
-                            className="flex items-center gap-2.5 px-6 py-3 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all shadow-xl bg-primary-accent text-white hover:bg-primary-accent/90 active:scale-95 shadow-primary-accent/20"
+                            className={`flex items-center gap-2.5 px-6 py-3 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all shadow-xl ${
+                              processingNotifId === notif.id
+                                ? 'bg-slate-700/80 text-slate-400 cursor-not-allowed opacity-75 shadow-none'
+                                : 'bg-primary-accent text-white hover:bg-primary-accent/90 active:scale-95 shadow-primary-accent/20'
+                            }`}
                           >
-                            <ShoppingBag size={14} />
-                            Borrow Now
+                            {processingNotifId === notif.id ? (
+                              <>
+                                <Loader2 size={14} className="animate-spin" />
+                                Processing...
+                              </>
+                            ) : (
+                              <>
+                                <ShoppingBag size={14} />
+                                Borrow Now
+                              </>
+                            )}
                           </button>
                         )}
                         <button 
@@ -670,23 +643,31 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
                               <p className="text-xl font-black text-rose-500 tracking-tighter">₹{fine.toLocaleString('en-IN')}</p>
                             </div>
                           )}
-                          <div className="flex gap-3">
-                            <button
-                              onClick={() => handleRenew(item.id, item.dueDate)}
-                              disabled={isRenewing === item.id || isOverdue}
-                              className="flex items-center justify-center gap-2 px-5 py-3 glass-panel text-white/70 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-white/10 disabled:opacity-30 transition-all border border-white/10"
-                            >
-                              {isRenewing === item.id ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-                              Renew
-                            </button>
-                            <button
-                              onClick={() => handleReturn(item)}
-                              disabled={isReturning === item.id}
-                              className="flex items-center justify-center gap-2 px-5 py-3 bg-white/5 text-slate-400 rounded-xl text-xs font-black uppercase tracking-widest hover:text-rose-500 hover:bg-rose-500/10 disabled:opacity-30 transition-all border border-white/5"
-                            >
-                              {isReturning === item.id ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
-                              Return
-                            </button>
+                          <div className="flex gap-3 items-center">
+                            {item.status === 'pending_return' ? (
+                              <span className="px-4 py-2.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2">
+                                ⏳ Waiting for Admin Approval
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => handleRenew(item.id, item.dueDate)}
+                                  disabled={isRenewing === item.id || isOverdue}
+                                  className="flex items-center justify-center gap-2 px-5 py-3 glass-panel text-white/70 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-white/10 disabled:opacity-30 transition-all border border-white/10"
+                                >
+                                  {isRenewing === item.id ? <RefreshCw size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                                  Renew
+                                </button>
+                                <button
+                                  onClick={() => handleReturn(item)}
+                                  disabled={isReturning === item.id}
+                                  className="flex items-center justify-center gap-2 px-5 py-3 bg-white/5 text-slate-400 rounded-xl text-xs font-black uppercase tracking-widest hover:text-rose-500 hover:bg-rose-500/10 disabled:opacity-30 transition-all border border-white/5"
+                                >
+                                  {isReturning === item.id ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+                                  Request Return
+                                </button>
+                              </>
+                            )}
                           </div>
                         </div>
                       </motion.div>
@@ -733,12 +714,21 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
                       </div>
                       <div>
                         <p className="text-sm font-black text-white uppercase tracking-tight line-clamp-1">{res.bookTitle || `Book ID: ${res.bookId}`}</p>
-                        <p className="text-[10px] text-slate-500 uppercase font-black tracking-widest mt-1">Reserved {new Date(res.reservationDate).toLocaleDateString()}</p>
+                        {res.status === 'ready' ? (
+                          <p className="text-[10px] text-emerald-400 font-black uppercase tracking-widest mt-1">
+                            📦 Ready for Pickup (Collect at Desk)
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-slate-500 uppercase font-black tracking-widest mt-1">
+                            Reserved {new Date(res.reservationDate).toLocaleDateString()}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <button 
                       onClick={() => handleCancelReservation(res.id)}
                       className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      title="Cancel Reservation"
                     >
                       <X size={18} />
                     </button>
@@ -769,7 +759,7 @@ export default function UserDashboard({ user, profile }: { user: FirebaseUser, p
               </div>
               <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/5">
                 <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Limit</span>
-                <span className="text-sm font-black text-white uppercase tracking-tight">{profile.isPro ? 'Unlimited' : '5 Books'}</span>
+                <span className="text-sm font-black text-white uppercase tracking-tight">{profile?.isPro ? 'Unlimited' : '5 Books'}</span>
               </div>
             </div>
           </div>

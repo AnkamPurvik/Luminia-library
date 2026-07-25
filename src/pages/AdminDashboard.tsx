@@ -26,7 +26,7 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'inventory' | 'users' | 'support'>('inventory');
+  const [activeTab, setActiveTab] = useState<'inventory' | 'users' | 'approvals' | 'support'>('inventory');
   const [users, setUsers] = useState<any[]>([]);
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
   const [userTransactions, setUserTransactions] = useState<any[]>([]);
@@ -35,6 +35,119 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
   const [isbnLookup, setIsbnLookup] = useState('');
   const [totalUnread, setTotalUnread] = useState(0);
   const [isFetching, setIsFetching] = useState(false);
+  const [pendingReturns, setPendingReturns] = useState<any[]>([]);
+  const [allReservations, setAllReservations] = useState<any[]>([]);
+  const [paymentAmounts, setPaymentAmounts] = useState<{ [key: string]: number }>({});
+  const [paymentMethods, setPaymentMethods] = useState<{ [key: string]: 'cash' | 'upi' | 'card' | 'waived' }>({});
+  const [isProcessingApproval, setIsProcessingApproval] = useState<string | null>(null);
+
+  // Sync Pending Return Requests Queue
+  useEffect(() => {
+    if (!user) return;
+
+    const q = query(
+      collection(db, 'transactions'),
+      where('status', '==', 'pending_return')
+    );
+
+    const unsub = onSnapshot(q, (snapshot) => {
+      const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })) as any[];
+      setPendingReturns(list);
+
+      const amounts: { [key: string]: number } = {};
+      const methods: { [key: string]: 'cash' | 'upi' | 'card' | 'waived' } = {};
+      list.forEach(item => {
+        const fine = item.dueDate ? calculateFine(item.dueDate) : 0;
+        amounts[item.id] = fine;
+        methods[item.id] = fine > 0 ? 'cash' : 'waived';
+      });
+      setPaymentAmounts(prev => ({ ...amounts, ...prev }));
+      setPaymentMethods(prev => ({ ...methods, ...prev }));
+    }, (err) => {
+      console.error('Pending returns sync error:', err);
+    });
+
+    // Sync Active Reservations Queue (pending & ready)
+    const resQ = query(
+      collection(db, 'reservations'),
+      where('status', 'in', ['pending', 'ready'])
+    );
+
+    const unsubRes = onSnapshot(resQ, async (snapshot) => {
+      const list = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() })) as any[];
+      setAllReservations(list);
+
+      // Auto-expire reservations whose pickup window has passed
+      const now = new Date();
+      for (const resItem of list) {
+        if (resItem.status === 'ready' && resItem.pickupExpiresAt) {
+          const expireTime = new Date(resItem.pickupExpiresAt);
+          if (now > expireTime) {
+            try {
+              // 1. Mark as expired
+              await updateDoc(doc(db, 'reservations', resItem.id), { status: 'expired' });
+              
+              // 2. Notify member of expiration
+              await addDoc(collection(db, 'notifications'), {
+                userId: resItem.userId,
+                bookId: resItem.bookId,
+                bookTitle: resItem.bookTitle || 'Book',
+                message: `Reservation Expired: Your 48-hour pickup window for "${resItem.bookTitle || 'Book'}" has ended and the reservation has been released.`,
+                type: 'reservation',
+                priority: 'normal',
+                read: false,
+                createdAt: now.toISOString()
+              });
+
+              // 3. Promote next pending reservation for this book if any exists
+              const nextQ = query(
+                collection(db, 'reservations'),
+                where('bookId', '==', resItem.bookId),
+                where('status', '==', 'pending'),
+                limit(1)
+              );
+              const nextSnap = await getDocs(nextQ);
+              if (!nextSnap.empty) {
+                const nextRes = nextSnap.docs[0];
+                const nextData = nextRes.data();
+                const newExp = new Date();
+                newExp.setHours(newExp.getHours() + 48);
+
+                await updateDoc(doc(db, 'reservations', nextRes.id), {
+                  status: 'ready',
+                  pickupExpiresAt: newExp.toISOString(),
+                  notifiedAt: now.toISOString()
+                });
+
+                await addDoc(collection(db, 'notifications'), {
+                  userId: nextData.userId,
+                  bookId: resItem.bookId,
+                  bookTitle: resItem.bookTitle || 'Book',
+                  message: `Your reserved book "${resItem.bookTitle || 'Book'}" is ready for pickup! Please collect it at the library desk within 48 hours.`,
+                  type: 'availability',
+                  priority: 'high',
+                  read: false,
+                  createdAt: now.toISOString(),
+                  expiresAt: newExp.toISOString(),
+                  canOneClickBorrow: true,
+                  reservationId: nextRes.id
+                });
+              }
+            } catch (expErr) {
+              console.error('Reservation auto-expire error:', expErr);
+            }
+          }
+        }
+      }
+    }, (err) => {
+      console.error('Reservations sync error:', err);
+    });
+
+    return () => {
+      unsub();
+      unsubRes();
+    };
+  }, [user]);
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
     title: string;
@@ -471,6 +584,255 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
     return 0;
   };
 
+  const handleApproveReturn = async (transaction: any) => {
+    setIsProcessingApproval(transaction.id);
+    try {
+      const returnDate = new Date().toISOString();
+      const amountCollected = paymentAmounts[transaction.id] || 0;
+      const methodUsed = paymentMethods[transaction.id] || 'waived';
+
+      // 1. Update Transaction
+      await updateDoc(doc(db, 'transactions', transaction.id), {
+        status: 'returned',
+        returnDate: returnDate,
+        returned_at: returnDate,
+        payment_amount: amountCollected,
+        payment_method: methodUsed,
+        approved_by: user?.uid,
+        fineAmount: 0
+      });
+
+      // 2. Restore Book Stock Count
+      const bookRef = doc(db, 'books', transaction.bookId);
+      const bookSnap = await getDoc(bookRef);
+      if (bookSnap.exists()) {
+        const bookData = bookSnap.data();
+        const newAvailable = (bookData?.availableCopies || 0) + 1;
+        await updateDoc(bookRef, { availableCopies: newAvailable });
+
+        // 3. Dispatch Notification for Returning Member
+        await addDoc(collection(db, 'notifications'), {
+          userId: transaction.userId,
+          bookId: transaction.bookId,
+          bookTitle: transaction.bookTitle || bookData?.title || 'Book',
+          message: `Return Approved! Your physical return for "${transaction.bookTitle || bookData?.title}" has been verified and completed. Payment recorded: ₹${amountCollected} (${methodUsed.toUpperCase()}). Thank you!`,
+          type: 'return_approval',
+          priority: 'normal',
+          read: false,
+          createdAt: returnDate
+        });
+
+        // 3.5 Check for Pending Reservations (Pro priority first) and trigger ready status
+        try {
+          const proResQuery = query(
+            collection(db, 'reservations'),
+            where('bookId', '==', transaction.bookId),
+            where('status', '==', 'pending'),
+            where('isPro', '==', true),
+            limit(1)
+          );
+          let resSnap = await getDocs(proResQuery);
+          if (resSnap.empty) {
+            const genResQuery = query(
+              collection(db, 'reservations'),
+              where('bookId', '==', transaction.bookId),
+              where('status', '==', 'pending'),
+              limit(1)
+            );
+            resSnap = await getDocs(genResQuery);
+          }
+
+          if (!resSnap.empty) {
+            const oldestRes = resSnap.docs[0];
+            const resData = oldestRes.data();
+            const expiresAt = new Date();
+            expiresAt.setHours(expiresAt.getHours() + 48);
+
+            await updateDoc(doc(db, 'reservations', oldestRes.id), {
+              status: 'ready',
+              pickupExpiresAt: expiresAt.toISOString(),
+              notifiedAt: returnDate
+            });
+
+            await addDoc(collection(db, 'notifications'), {
+              userId: resData.userId,
+              bookId: transaction.bookId,
+              bookTitle: transaction.bookTitle || bookData?.title || 'Book',
+              message: `Your reserved book "${transaction.bookTitle || bookData?.title}" is ready for pickup! Please collect it at the library desk within 48 hours.`,
+              type: 'availability',
+              priority: 'high',
+              read: false,
+              createdAt: returnDate,
+              expiresAt: expiresAt.toISOString(),
+              canOneClickBorrow: true,
+              reservationId: oldestRes.id
+            });
+          }
+        } catch (resCheckErr) {
+          console.error('Reservation check error on return approval:', resCheckErr);
+        }
+
+        // 4. Log Activity
+        await logActivity({
+          type: 'admin',
+          user: { name: profile?.name || 'Admin' },
+          action: `Approved return & collected ₹${amountCollected} (${methodUsed.toUpperCase()}) for "${transaction.bookTitle || bookData?.title}"`,
+          details: `Member ID: ${transaction.userId}`,
+          status: 'SUCCESS'
+        });
+      }
+
+      toast.success(`Return approved! Payment of ₹${amountCollected} recorded.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `transactions/${transaction.id}`);
+    } finally {
+      setIsProcessingApproval(null);
+    }
+  };
+
+  const handleMarkReadyForPickup = async (reservation: any) => {
+    setIsProcessingApproval(reservation.id);
+    try {
+      const now = new Date().toISOString();
+      const expiresAt = new Date();
+      expiresAt.setHours(expiresAt.getHours() + 48);
+
+      await updateDoc(doc(db, 'reservations', reservation.id), {
+        status: 'ready',
+        pickupExpiresAt: expiresAt.toISOString(),
+        notifiedAt: now
+      });
+
+      await addDoc(collection(db, 'notifications'), {
+        userId: reservation.userId,
+        bookId: reservation.bookId,
+        bookTitle: reservation.bookTitle || 'Book',
+        message: `Your reserved book "${reservation.bookTitle || 'Book'}" is ready for pickup! Please collect it at the library desk within 48 hours.`,
+        type: 'availability',
+        priority: 'high',
+        read: false,
+        createdAt: now,
+        expiresAt: expiresAt.toISOString(),
+        canOneClickBorrow: true,
+        reservationId: reservation.id
+      });
+
+      await logActivity({
+        type: 'admin',
+        user: { name: profile?.name || 'Admin' },
+        action: `Marked reservation ready for pickup: "${reservation.bookTitle || 'Book'}"`,
+        details: `Member ID: ${reservation.userId}`,
+        status: 'SUCCESS'
+      });
+
+      toast.success('Reservation marked ready for pickup! Notification dispatched.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `reservations/${reservation.id}`);
+    } finally {
+      setIsProcessingApproval(null);
+    }
+  };
+
+  const handleConfirmPickupAndIssueLoan = async (reservation: any) => {
+    setIsProcessingApproval(reservation.id);
+    try {
+      const now = new Date();
+      const dueDate = new Date();
+      dueDate.setDate(dueDate.getDate() + 14);
+
+      // 1. Create Transaction (Loan)
+      await addDoc(collection(db, 'transactions'), {
+        userId: reservation.userId,
+        bookId: reservation.bookId,
+        bookTitle: reservation.bookTitle || 'Book',
+        issueDate: now.toISOString(),
+        borrowed_at: now.toISOString(),
+        dueDate: dueDate.toISOString(),
+        expected_return: dueDate.toISOString(),
+        status: 'borrowed',
+        fineAmount: 0
+      });
+
+      // 2. Archive Reservation -> status 'fulfilled'
+      await updateDoc(doc(db, 'reservations', reservation.id), {
+        status: 'fulfilled',
+        fulfilledAt: now.toISOString()
+      });
+
+      // 3. Update Book Stock
+      const bookRef = doc(db, 'books', reservation.bookId);
+      const bookSnap = await getDoc(bookRef);
+      if (bookSnap.exists()) {
+        const avail = bookSnap.data().availableCopies || 0;
+        await updateDoc(bookRef, { availableCopies: Math.max(0, avail - 1) });
+      }
+
+      // 4. Notify Member
+      await addDoc(collection(db, 'notifications'), {
+        userId: reservation.userId,
+        bookId: reservation.bookId,
+        bookTitle: reservation.bookTitle || 'Book',
+        message: `Loan Activated! You have collected physical copy of "${reservation.bookTitle || 'Book'}". Due date: ${dueDate.toLocaleDateString('en-GB')}.`,
+        type: 'loan',
+        priority: 'normal',
+        read: false,
+        createdAt: now.toISOString()
+      });
+
+      await logActivity({
+        type: 'admin',
+        user: { name: profile?.name || 'Admin' },
+        action: `Confirmed pickup & issued loan for "${reservation.bookTitle || 'Book'}"`,
+        details: `Member ID: ${reservation.userId}`,
+        status: 'SUCCESS'
+      });
+
+      toast.success('Pickup confirmed! Active loan created for member.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `reservations/${reservation.id}`);
+    } finally {
+      setIsProcessingApproval(null);
+    }
+  };
+
+  const handleRejectReturn = async (transaction: any) => {
+    setIsProcessingApproval(transaction.id);
+    try {
+      const dueDate = new Date(transaction.dueDate);
+      const isOverdue = new Date() > dueDate;
+      const revertedStatus = isOverdue ? 'overdue' : 'borrowed';
+
+      await updateDoc(doc(db, 'transactions', transaction.id), {
+        status: revertedStatus
+      });
+
+      await addDoc(collection(db, 'notifications'), {
+        userId: transaction.userId,
+        bookId: transaction.bookId,
+        bookTitle: transaction.bookTitle || 'Book',
+        message: `Return Request Notice: Please bring the physical copy of "${transaction.bookTitle}" to the library desk to complete your return.`,
+        type: 'return_rejected',
+        priority: 'high',
+        read: false,
+        createdAt: new Date().toISOString()
+      });
+
+      await logActivity({
+        type: 'admin',
+        user: { name: profile?.name || 'Admin' },
+        action: `Rejected return request for "${transaction.bookTitle}"`,
+        details: `Reverted transaction status to ${revertedStatus}`,
+        status: 'WARNING'
+      });
+
+      toast.success('Return request rejected & reverted to active loan.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `transactions/${transaction.id}`);
+    } finally {
+      setIsProcessingApproval(null);
+    }
+  };
+
   const filteredBooks = books.filter(book => 
     book.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     book.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -576,10 +938,10 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-8 mb-8 border-b border-white/5">
+      <div className="flex gap-8 mb-8 border-b border-white/5 overflow-x-auto">
         <button 
           onClick={() => setActiveTab('inventory')}
-          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative ${
+          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative shrink-0 ${
             activeTab === 'inventory' ? 'text-primary-accent' : 'text-slate-500 hover:text-white'
           }`}
         >
@@ -588,7 +950,7 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
         </button>
         <button 
           onClick={() => setActiveTab('users')}
-          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative ${
+          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative shrink-0 ${
             activeTab === 'users' ? 'text-primary-accent' : 'text-slate-500 hover:text-white'
           }`}
         >
@@ -596,8 +958,22 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
           {activeTab === 'users' && <motion.div layoutId="tab" className="absolute bottom-0 left-0 right-0 h-1 bg-primary-accent rounded-full shadow-[0_0_10px_rgba(79,70,229,0.8)]" />}
         </button>
         <button 
+          onClick={() => setActiveTab('approvals')}
+          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative flex items-center gap-2 shrink-0 ${
+            activeTab === 'approvals' ? 'text-primary-accent' : 'text-slate-500 hover:text-white'
+          }`}
+        >
+          Desk Operations & Approvals
+          {(pendingReturns.length + allReservations.length) > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black animate-pulse">
+              {pendingReturns.length + allReservations.length}
+            </span>
+          )}
+          {activeTab === 'approvals' && <motion.div layoutId="tab" className="absolute bottom-0 left-0 right-0 h-1 bg-primary-accent rounded-full shadow-[0_0_10px_rgba(79,70,229,0.8)]" />}
+        </button>
+        <button 
           onClick={() => setActiveTab('support')}
-          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative ${
+          className={`pb-4 px-2 text-xs font-black uppercase tracking-[0.2em] transition-all relative shrink-0 ${
             activeTab === 'support' ? 'text-primary-accent' : 'text-slate-500 hover:text-white'
           }`}
         >
@@ -815,6 +1191,204 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      ) : activeTab === 'approvals' ? (
+        /* Desk Operations: Return Approvals & Reservation Pickups */
+        <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          {/* 1. Return Approvals Queue */}
+          <div className="glass-panel border-white/5 rounded-3xl shadow-2xl p-8 space-y-6">
+            <div className="flex items-center justify-between border-b border-white/5 pb-6">
+              <div>
+                <h2 className="text-xl font-black text-white uppercase tracking-tight">Return Approvals Queue</h2>
+                <p className="text-xs text-slate-400 font-medium">Verify physical returns & collect fine payments at library desk</p>
+              </div>
+              <span className="px-3 py-1 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-black uppercase tracking-widest">
+                {pendingReturns.length} PENDING RETURN REQUESTS
+              </span>
+            </div>
+
+            {pendingReturns.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {pendingReturns.map((item) => {
+                  const dueDate = new Date(item.dueDate);
+                  const today = new Date();
+                  const diffTime = today.getTime() - dueDate.getTime();
+                  const daysOverdue = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                  const isOverdue = daysOverdue > 0;
+                  const calculatedFine = isOverdue ? daysOverdue * 10 : 0;
+
+                  return (
+                    <div key={item.id} className="glass-panel border-white/10 rounded-2xl p-6 space-y-4 shadow-xl">
+                      <div className="flex gap-4">
+                        <div className="w-16 h-24 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0">
+                          {item.bookCover ? (
+                            <img src={item.bookCover} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-white/20">
+                              <BookOpen size={24} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm font-black text-white uppercase tracking-tight truncate">{item.bookTitle || 'Book Title'}</p>
+                          <p className="text-[10px] font-black text-primary-accent uppercase tracking-widest">Member: {item.userName || item.userId}</p>
+                          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">
+                            Borrowed: {new Date(item.issueDate).toLocaleDateString('en-GB')}
+                          </p>
+                          <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
+                            Due Date: {dueDate.toLocaleDateString('en-GB')}
+                          </p>
+                          {isOverdue && (
+                            <p className="text-[9px] text-rose-400 font-black uppercase tracking-widest">
+                              Overdue by {daysOverdue} days (Penalty: ₹{calculatedFine})
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Payment Collection Inputs */}
+                      <div className="pt-3 border-t border-white/5 space-y-3 bg-white/5 p-4 rounded-xl">
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Payment Collection (Desk Settlement)</p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-[8px] font-black text-slate-500 uppercase tracking-widest block mb-1">Amount (₹)</label>
+                            <input 
+                              type="number" 
+                              min="0"
+                              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-xs font-black text-white focus:outline-none focus:border-primary-accent"
+                              value={paymentAmounts[item.id] ?? calculatedFine}
+                              onChange={(e) => setPaymentAmounts({ ...paymentAmounts, [item.id]: Number(e.target.value) || 0 })}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[8px] font-black text-slate-500 uppercase tracking-widest block mb-1">Method</label>
+                            <select 
+                              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-xs font-black text-white focus:outline-none focus:border-primary-accent"
+                              value={paymentMethods[item.id] || (calculatedFine > 0 ? 'cash' : 'waived')}
+                              onChange={(e) => setPaymentMethods({ ...paymentMethods, [item.id]: e.target.value as any })}
+                            >
+                              <option value="cash" className="bg-slate-900 text-white">Cash</option>
+                              <option value="upi" className="bg-slate-900 text-white">UPI / QR</option>
+                              <option value="card" className="bg-slate-900 text-white">Card</option>
+                              <option value="waived" className="bg-slate-900 text-white">Waived</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-3 pt-2">
+                        <button
+                          onClick={() => handleApproveReturn(item)}
+                          disabled={isProcessingApproval === item.id}
+                          className="flex-1 py-3 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 font-black uppercase tracking-widest text-[9px] rounded-xl transition-all flex items-center justify-center gap-1.5"
+                        >
+                          {isProcessingApproval === item.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                          Collect & Approve
+                        </button>
+                        <button
+                          onClick={() => handleRejectReturn(item)}
+                          disabled={isProcessingApproval === item.id}
+                          className="py-3 px-4 bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 border border-white/10 font-black uppercase tracking-widest text-[9px] rounded-xl transition-all"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-slate-500 text-sm font-bold uppercase tracking-widest">
+                No return requests pending admin approval.
+              </div>
+            )}
+          </div>
+
+          {/* 2. Reservation Pickup Management Queue */}
+          <div className="glass-panel border-white/5 rounded-3xl shadow-2xl p-8 space-y-6">
+            <div className="flex items-center justify-between border-b border-white/5 pb-6">
+              <div>
+                <h2 className="text-xl font-black text-white uppercase tracking-tight">Reservation Pickup Queue</h2>
+                <p className="text-xs text-slate-400 font-medium">Manage pending holds & confirm physical desk pickups</p>
+              </div>
+              <span className="px-3 py-1 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-black uppercase tracking-widest">
+                {allReservations.length} ACTIVE RESERVATIONS
+              </span>
+            </div>
+
+            {allReservations.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {allReservations.map((res) => {
+                  const isReady = res.status === 'ready';
+                  let hoursLeft = null;
+                  if (isReady && res.pickupExpiresAt) {
+                    const diffMs = new Date(res.pickupExpiresAt).getTime() - new Date().getTime();
+                    hoursLeft = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60)));
+                  }
+
+                  return (
+                    <div key={res.id} className="glass-panel border-white/10 rounded-2xl p-6 space-y-4 shadow-xl">
+                      <div className="flex gap-4 min-w-0">
+                        <div className="w-16 h-24 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0 shadow-lg">
+                          {res.bookCover ? (
+                            <img src={res.bookCover} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-white/20">
+                              <BookOpen size={24} />
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm font-black text-white uppercase tracking-tight truncate">{res.bookTitle || `Book ID: ${res.bookId}`}</p>
+                          <p className="text-[10px] font-black text-primary-accent uppercase tracking-widest">Member ID: {res.userId.slice(0, 8)}</p>
+                          <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">
+                            Reserved: {new Date(res.reservationDate).toLocaleDateString('en-GB')}
+                          </p>
+                          <div className="pt-1">
+                            {isReady ? (
+                              <span className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                📦 Ready for Pickup (Expires in {hoursLeft}h)
+                              </span>
+                            ) : (
+                              <span className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                                ⏳ Pending in Queue
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-white/5 flex gap-3">
+                        {!isReady ? (
+                          <button
+                            onClick={() => handleMarkReadyForPickup(res)}
+                            disabled={isProcessingApproval === res.id}
+                            className="w-full py-3 bg-primary-accent/20 hover:bg-primary-accent text-primary-accent hover:text-white border border-primary-accent/30 font-black uppercase tracking-widest text-[9px] rounded-xl transition-all flex items-center justify-center gap-1.5"
+                          >
+                            {isProcessingApproval === res.id ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
+                            Mark Ready for Pickup & Notify
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleConfirmPickupAndIssueLoan(res)}
+                            disabled={isProcessingApproval === res.id}
+                            className="w-full py-3 bg-emerald-500/20 hover:bg-emerald-500 text-emerald-400 hover:text-white border border-emerald-500/30 font-black uppercase tracking-widest text-[9px] rounded-xl transition-all flex items-center justify-center gap-1.5"
+                          >
+                            {isProcessingApproval === res.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                            Confirm Desk Pickup & Complete Loan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-8 text-center text-slate-500 text-sm font-bold uppercase tracking-widest">
+                No active reservations waiting for pickup.
+              </div>
+            )}
           </div>
         </div>
       ) : (

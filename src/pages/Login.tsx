@@ -11,7 +11,7 @@ import {
   updateProfile,
   sendPasswordResetEmail
 } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { auth, cleanAuthUrlParams } from '../lib/firebase';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mail, Lock, User, ArrowRight, Loader2, Library, CheckCircle2, Key, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -65,6 +65,7 @@ export default function Login() {
 
         if (!emailForSignIn) {
           toast.error('Email address is required to complete authentication.');
+          cleanAuthUrlParams();
           setLoading(false);
           return;
         }
@@ -73,13 +74,17 @@ export default function Login() {
           await signInWithEmailLink(auth, emailForSignIn, url);
           window.localStorage.removeItem('emailForSignIn');
           toast.success('Successfully authenticated with Secure Access Link!');
+          cleanAuthUrlParams();
           navigate('/dashboard');
         } catch (err: any) {
           console.error('Secure Access Link Sign-In Error:', err);
           toast.error(err.message || 'Failed to authenticate with the secure access link.');
         } finally {
+          cleanAuthUrlParams();
           setLoading(false);
         }
+      } else {
+        cleanAuthUrlParams();
       }
     };
 
@@ -179,11 +184,13 @@ export default function Login() {
     try {
       await signInWithPopup(auth, provider);
       toast.success('Signed in with Google!');
+      cleanAuthUrlParams();
       navigate('/dashboard');
     } catch (err: any) {
       console.error(err);
       toast.error('Google sign-in failed');
     } finally {
+      cleanAuthUrlParams();
       setLoading(false);
     }
   };

@@ -7,6 +7,7 @@ import {
   BookOpen, Calendar, Info 
 } from 'lucide-react';
 import { useNotifications, Notification } from '../context/NotificationContext';
+import { Modal } from './ui/Modal';
 
 export function formatTimeDistance(dateInput: any): string {
   if (!dateInput) return 'just now';
@@ -61,6 +62,7 @@ const getCategoryIcon = (category: string) => {
 export default function NotificationBell() {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   
   const { 
@@ -164,11 +166,11 @@ export default function NotificationBell() {
             {/* List */}
             <div className="max-h-[380px] overflow-y-auto divide-y divide-white/5">
               {notifications.length === 0 ? (
-                <div className="p-10 text-center flex flex-col items-center justify-center">
-                  <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mb-3">
+                <div className="p-8 text-center flex flex-col items-center justify-center">
+                  <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center mb-2">
                     <Bell size={20} className="text-slate-600" />
                   </div>
-                  <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest">Inbox Clean</p>
+                  <p className="text-slate-500 text-[10px] font-black uppercase tracking-widest">No notifications yet</p>
                   <p className="text-slate-600 text-[9px] mt-1 uppercase tracking-wide font-medium">All cleared!</p>
                 </div>
               ) : (
@@ -200,11 +202,11 @@ export default function NotificationBell() {
                         }`}>
                           {notif.title}
                         </h4>
-                        <span className="text-[8px] text-slate-500 font-bold shrink-0">
+                        <span className="text-[9px] text-slate-500 font-bold shrink-0">
                           {formatTimeDistance(notif.createdAt)}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1 font-medium leading-relaxed break-words pr-2">
+                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed font-medium">
                         {notif.message}
                       </p>
 
@@ -236,11 +238,7 @@ export default function NotificationBell() {
             {notifications.length > 0 && (
               <div className="p-3 border-t border-white/5 bg-white/[0.01]">
                 <button
-                  onClick={() => {
-                    if (window.confirm('Clear all active inbox alerts?')) {
-                      clearAllNotifications();
-                    }
-                  }}
+                  onClick={() => setIsClearModalOpen(true)}
                   className="w-full py-2 bg-white/5 hover:bg-rose-500/10 hover:text-rose-400 rounded-xl text-[9px] font-black uppercase tracking-widest text-slate-500 transition-all flex items-center justify-center gap-2 border border-white/5"
                 >
                   <Trash2 size={11} />
@@ -251,6 +249,21 @@ export default function NotificationBell() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <Modal
+        isOpen={isClearModalOpen}
+        onClose={() => setIsClearModalOpen(false)}
+        title="Clear All Notifications"
+        type="default"
+        confirmLabel="Clear All"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          clearAllNotifications();
+          setIsClearModalOpen(false);
+        }}
+      >
+        Clear all notifications? This can't be undone.
+      </Modal>
     </div>
   );
 }

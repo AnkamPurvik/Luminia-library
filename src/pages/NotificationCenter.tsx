@@ -7,6 +7,7 @@ import {
   Shield, Package, Users, Info, ExternalLink, X, AlertTriangle 
 } from 'lucide-react';
 import { formatTimeDistance } from '../components/NotificationBell';
+import { Modal } from '../components/ui/Modal';
 
 export default function NotificationCenter() {
   const navigate = useNavigate();
@@ -19,6 +20,7 @@ export default function NotificationCenter() {
   } = useNotifications();
   
   const [filter, setFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
 
   const getCategoryIcon = (category: string) => {
     switch (category) {
@@ -103,11 +105,7 @@ export default function NotificationCenter() {
           )}
           {notifications.length > 0 && (
             <button
-              onClick={() => {
-                if (window.confirm('Delete all alerts? This action is permanent.')) {
-                  clearAllNotifications();
-                }
-              }}
+              onClick={() => setIsClearModalOpen(true)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white/5 border border-white/5 hover:bg-rose-500/10 hover:border-rose-500/20 rounded-xl text-[9px] font-black uppercase tracking-widest text-slate-400 hover:text-rose-400 transition-all shadow-md"
             >
               <Trash2 size={13} />
@@ -130,7 +128,7 @@ export default function NotificationCenter() {
               <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
                 <Bell size={28} className="text-slate-600 animate-pulse" />
               </div>
-              <p className="text-slate-500 font-black uppercase tracking-widest text-xs">No alerts found</p>
+              <p className="text-slate-500 font-black uppercase tracking-widest text-xs">No notifications yet</p>
               <p className="text-slate-600 text-[10px] mt-1.5 uppercase font-medium tracking-wide">You are fully caught up with the catalog!</p>
             </motion.div>
           ) : (
@@ -226,6 +224,21 @@ export default function NotificationCenter() {
           )}
         </AnimatePresence>
       </div>
+
+      <Modal
+        isOpen={isClearModalOpen}
+        onClose={() => setIsClearModalOpen(false)}
+        title="Clear All Notifications"
+        type="default"
+        confirmLabel="Clear All"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          clearAllNotifications();
+          setIsClearModalOpen(false);
+        }}
+      >
+        Clear all notifications? This can't be undone.
+      </Modal>
     </div>
   );
 }

@@ -4,10 +4,10 @@
  */
 
 import { useState, useEffect } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
-import { auth, db, purgeOldActivityLogs } from './lib/firebase';
+import { auth, db, purgeOldActivityLogs, cleanAuthUrlParams } from './lib/firebase';
 import { UserProfile } from './types';
 import { Toaster } from 'react-hot-toast';
 import { Sidebar } from './components/layout/Sidebar';
@@ -21,6 +21,7 @@ import { Loader2 } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 
 // Lazy load pages for performance
+const Home = lazy(() => import('./pages/Home'));
 const OPAC = lazy(() => import('./pages/OPAC'));
 const UserDashboard = lazy(() => import('./pages/UserDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -39,12 +40,14 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    // Run TTL logs purge in background on mount
-    purgeOldActivityLogs();
+    // Sanitize any sensitive tokens/API keys from browser URL bar on mount
+    cleanAuthUrlParams();
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (!currentUser) {
+      if (currentUser) {
+        cleanAuthUrlParams();
+      } else {
         setProfile(null);
         setIsLoading(false);
       }
@@ -63,7 +66,11 @@ export default function App() {
     const profileRef = doc(db, 'users', user.uid);
     const profileUnsub = onSnapshot(profileRef, async (snap) => {
       if (snap.exists()) {
-        setProfile(snap.data() as UserProfile);
+        const userProfile = snap.data() as UserProfile;
+        setProfile(userProfile);
+        if (userProfile.role === 'admin') {
+          purgeOldActivityLogs();
+        }
       } else {
         // Create initial profile if missing
         const newProfile: UserProfile = {
@@ -77,6 +84,9 @@ export default function App() {
         };
         await setDoc(profileRef, newProfile);
         setProfile(newProfile);
+        if (newProfile.role === 'admin') {
+          purgeOldActivityLogs();
+        }
       }
       setIsLoading(false);
     }, (err) => {
@@ -128,7 +138,8 @@ export default function App() {
                   </div>
                 }>
                   <Routes>
-                    <Route path="/" element={<OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />} />
+                    <Route path="/" element={<Home searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} profile={profile} />} />
+                    <Route path="/catalog" element={<OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />} />
                     <Route path="/book/:id" element={<BookDetail user={user} profile={profile} />} />
                     <Route path="/login" element={<Login />} />
                     <Route 

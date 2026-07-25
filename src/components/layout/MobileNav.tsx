@@ -15,7 +15,7 @@ export function MobileNav({ profile, isAdmin }: MobileNavProps) {
   // Four clear navigation items for mobile
   const navItems = [
     { label: 'Home', icon: Home, path: '/' },
-    { label: 'Catalog', icon: Library, path: '/', catalogFocus: true },
+    { label: 'Catalog', icon: Library, path: '/catalog' },
     ...(profile
       ? [
           { label: 'My Books', icon: BookOpen, path: '/dashboard' },
@@ -29,16 +29,6 @@ export function MobileNav({ profile, isAdmin }: MobileNavProps) {
   const handleNav = (item: typeof navItems[0]) => {
     // Haptic feedback on mobile
     if (navigator.vibrate) navigator.vibrate(30);
-
-    if ('catalogFocus' in item && item.catalogFocus) {
-      // Navigate to catalog/home and scroll down past hero
-      navigate('/');
-      setTimeout(() => {
-        const catalogEl = document.querySelector('[data-catalog]');
-        catalogEl?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-      return;
-    }
 
     if (item.path === '#support') {
       // Toggle chat widget

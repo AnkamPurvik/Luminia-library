@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, onSnapshot, addDoc, doc, updateDoc, where, getDocs, getDoc, query } from 'firebase/firestore';
 import { signInWithPopup, GoogleAuthProvider, User as FirebaseUser } from 'firebase/auth';
-import { db, auth, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, auth, handleFirestoreError, OperationType, logActivity } from '../lib/firebase';
 import { Book } from '../types';
 import { BookCard } from '../components/books/BookCard';
 import { Search, Loader2, Library, BookX, LogIn, Zap, Shield, Sparkles, RefreshCw, X } from 'lucide-react';
@@ -69,6 +69,9 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
   const [localSearch, setLocalSearch] = useState(globalSearch);
   const [filters, setFilters] = useState<{ genre?: string; author?: string; availability?: 'available' | 'unavailable' | 'all' }>({});
   const [limitVal, setLimitVal] = useState(12);
+
+  const [processingBookId, setProcessingBookId] = useState<string | null>(null);
+  const processingRef = useRef<Set<string>>(new Set());
 
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
@@ -310,10 +313,30 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
       return;
     }
 
-    // 1. Fetch User Profile and Current Loan Count
-    let isPro = false;
-    let loanCount = 0;
+    // Synchronous Lock Check to prevent rapid multi-clicks
+    if (processingRef.current.has(bookId)) {
+      return;
+    }
+    processingRef.current.add(bookId);
+    setProcessingBookId(bookId);
+
     try {
+      // 0. Check if user ALREADY has an active loan for this book
+      const activeLoanQuery = query(
+        collection(db, 'transactions'),
+        where('userId', '==', user.uid),
+        where('bookId', '==', bookId),
+        where('status', 'in', ['borrowed', 'pending_return', 'overdue'])
+      );
+      const activeLoanSnap = await getDocs(activeLoanQuery);
+      if (!activeLoanSnap.empty) {
+        toast.error('You already have an active loan or pending return for this book!');
+        return;
+      }
+
+      // 1. Fetch User Profile and Current Loan Count
+      let isPro = false;
+      let loanCount = 0;
       const userSnap = await getDoc(doc(db, 'users', user.uid));
       if (userSnap.exists()) {
         isPro = userSnap.data().isPro || false;
@@ -322,105 +345,129 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
       const q = query(
         collection(db, 'transactions'),
         where('userId', '==', user.uid),
-        where('status', 'in', ['borrowed', 'overdue'])
+        where('status', 'in', ['borrowed', 'pending_return', 'overdue'])
       );
       const transSnap = await getDocs(q);
       loanCount = transSnap.size;
-    } catch (err) {
-      console.error('Initial checks failed:', err);
-      toast.error('Failed to verify borrowing eligibility.');
-      return;
-    }
 
-    // 2. Enforce Limit
-    if (!isPro && loanCount >= 5) {
-      setModalConfig({
-        isOpen: true,
-        title: 'Borrowing Limit Reached',
-        message: (
-          <div className="space-y-4">
-            <p>You have reached your limit of <span className="font-bold text-slate-900">5 books</span>. Please return a book or upgrade to Lumina Pro for unlimited borrowing!</p>
-            <div className="bg-indigo-600 p-4 rounded-xl text-white">
-              <div className="flex items-center gap-2 mb-2">
-                <Sparkles size={20} className="text-amber-300" />
-                <span className="font-bold">Lumina Pro Advantage</span>
+      // 2. Enforce Limit
+      if (!isPro && loanCount >= 5) {
+        setModalConfig({
+          isOpen: true,
+          title: 'Borrowing Limit Reached',
+          message: (
+            <div className="space-y-4">
+              <p>You have reached your limit of <span className="font-bold text-slate-900">5 books</span>. Please return a book or upgrade to Lumina Pro for unlimited borrowing!</p>
+              <div className="bg-indigo-600 p-4 rounded-xl text-white">
+                <div className="flex items-center gap-2 mb-2">
+                  <Sparkles size={20} className="text-amber-300" />
+                  <span className="font-bold">Lumina Pro Advantage</span>
+                </div>
+                <ul className="text-xs space-y-1 text-indigo-100">
+                  <li>• No borrowing limits</li>
+                  <li>• Extended 30-day due dates</li>
+                  <li>• Zero overdue fines</li>
+                </ul>
               </div>
-              <ul className="text-xs space-y-1 text-indigo-100">
-                <li>• No borrowing limits</li>
-                <li>• Extended 30-day due dates</li>
-                <li>• Zero overdue fines</li>
-              </ul>
             </div>
-          </div>
-        ),
-        type: 'warning',
-        confirmLabel: 'Upgrade Home',
-        onConfirm: () => navigate('/pro') 
-      });
-      return;
-    }
+          ),
+          type: 'warning',
+          confirmLabel: 'Upgrade Home',
+          onConfirm: () => navigate('/pro') 
+        });
+        return;
+      }
 
-    const book = allBooks.find(b => b.id === bookId);
-    if (!book) {
-      console.error('Book not found in state:', bookId);
-      return;
-    }
+      // 3. Fetch fresh book document from Firestore to guarantee inventory state
+      const bookDocRef = doc(db, 'books', bookId);
+      const freshBookSnap = await getDoc(bookDocRef);
+      if (!freshBookSnap.exists()) {
+        toast.error('Book record not found.');
+        return;
+      }
+      const freshBookData = freshBookSnap.data();
+      const currentAvailable = freshBookData.availableCopies ?? 0;
+      const bookTitle = freshBookData.title || 'Book';
+      const bookCover = freshBookData.coverUrl || '';
 
-    try {
-      if (book.availableCopies > 0) {
+      if (currentAvailable > 0) {
         // Borrow logic
         const dueDate = new Date();
-        dueDate.setDate(dueDate.getDate() + 14); // 2 weeks
+        dueDate.setDate(dueDate.getDate() + 14);
 
-        // Fetch actual member name before creating transaction
-        const userSnap = await getDoc(doc(db, 'users', user.uid));
         const realName = userSnap.exists() ? (userSnap.data().name || userSnap.data().displayName || user.displayName) : user.displayName;
 
         const transactionData = {
           userId: user.uid,
           userName: realName || 'Member',
           userEmail: user.email || '',
-          bookId: book.id,
-          bookTitle: book.title,
-          bookCover: book.coverUrl || '',
-          borrowed_at: new Date().toISOString(), // Precision timestamp
-          expected_return: dueDate.toISOString(), // Return date
-          returned_at: null, // Scanned back later
-          issueDate: new Date().toISOString(), // Fallback
-          dueDate: dueDate.toISOString(), // Fallback
+          bookId: bookId,
+          bookTitle: bookTitle,
+          bookCover: bookCover,
+          borrowed_at: new Date().toISOString(),
+          expected_return: dueDate.toISOString(),
+          returned_at: null,
+          issueDate: new Date().toISOString(),
+          dueDate: dueDate.toISOString(),
           fineAmount: 0,
           status: 'borrowed'
         };
 
         await addDoc(collection(db, 'transactions'), transactionData);
-
-        await updateDoc(doc(db, 'books', book.id), {
-          availableCopies: book.availableCopies - 1
+        await updateDoc(bookDocRef, {
+          availableCopies: Math.max(0, currentAvailable - 1)
         });
-        
-        toast.success(`Successfully borrowed "${book.title}"!`);
+        await logActivity({
+          type: 'user',
+          user: { name: realName || 'Member' },
+          action: `Borrowed book: ${bookTitle}`,
+          details: `Book ID: ${bookId}`,
+          status: 'SUCCESS'
+        });
+        toast.success(`Successfully borrowed "${bookTitle}"!`);
       } else {
-        // Reserve logic
+        // Check if user already has pending reservation for this book
+        const existingResQuery = query(
+          collection(db, 'reservations'),
+          where('userId', '==', user.uid),
+          where('bookId', '==', bookId),
+          where('status', '==', 'pending')
+        );
+        const existingResSnap = await getDocs(existingResQuery);
+        if (!existingResSnap.empty) {
+          toast.error('You have already reserved this book!');
+          return;
+        }
+
         const reservationData = {
           userId: user.uid,
-          bookId: book.id,
-          bookTitle: book.title,
-          bookCover: book.coverUrl || '',
+          bookId: bookId,
+          bookTitle: bookTitle,
+          bookCover: bookCover,
           reservationDate: new Date().toISOString(),
           status: 'pending',
           isPro: isPro
         };
 
         await addDoc(collection(db, 'reservations'), reservationData);
-        
+        await logActivity({
+          type: 'user',
+          user: { name: user.displayName || 'Member' },
+          action: `Reserved book: ${bookTitle}`,
+          details: `Book ID: ${bookId}`,
+          status: 'INFO'
+        });
         toast('Book reserved. You will be notified when it is available.', {
           icon: 'ℹ️',
           className: 'text-indigo-600',
         });
       }
-    } catch (err) {
-      console.error('Action failed with error:', err);
-      toast.error('Failed to process request.');
+    } catch (err: any) {
+      console.error('Borrow/Reserve Error:', err);
+      toast.error(`Operation failed: ${err.message || 'Please try again.'}`);
+    } finally {
+      processingRef.current.delete(bookId);
+      setProcessingBookId(null);
     }
   };
 
@@ -671,6 +718,7 @@ export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlo
                         key={book.id} 
                         book={book} 
                         onReserve={handleBorrowOrReserve}
+                        isProcessing={processingBookId === book.id}
                       />
                     ))}
                   </motion.div>
