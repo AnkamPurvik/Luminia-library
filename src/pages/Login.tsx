@@ -7,6 +7,8 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup, 
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   updateProfile,
   sendPasswordResetEmail
@@ -245,21 +247,60 @@ export default function Login() {
     }
   };
 
+  // Check for Google Auth Redirect Result on page mount (fallback if popup was blocked)
+  useEffect(() => {
+    getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          toast.success('Signed in with Google!');
+          cleanAuthUrlParams();
+          navigate(fromPath, { replace: true });
+        }
+      })
+      .catch((err) => {
+        if (err && err.code !== 'auth/popup-closed-by-user') {
+          console.error('Google Redirect Sign-In Error:', err);
+          const customMsg = getAuthErrorMessage(err.code, err.message);
+          setAuthError(customMsg);
+          toast.error(customMsg);
+        }
+      });
+  }, [navigate, fromPath]);
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setLoading(true);
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
     try {
       if (auth.currentUser) {
         await auth.signOut();
       }
-      await signInWithPopup(auth, provider);
-      toast.success('Signed in with Google!');
-      cleanAuthUrlParams();
-      navigate(fromPath, { replace: true });
+      try {
+        await signInWithPopup(auth, provider);
+        toast.success('Signed in with Google!');
+        cleanAuthUrlParams();
+        navigate(fromPath, { replace: true });
+      } catch (popupErr: any) {
+        console.warn('Popup sign-in failed/blocked, triggering redirect sign-in fallback:', popupErr);
+        if (
+          popupErr.code === 'auth/popup-blocked' || 
+          popupErr.code === 'auth/popup-closed-by-user' ||
+          popupErr.code === 'auth/cancelled-popup-request' ||
+          popupErr.code === 'auth/internal-error' ||
+          popupErr.code === 'auth/operation-not-allowed' ||
+          (popupErr.message && (popupErr.message.includes('popup') || popupErr.message.includes('COOP')))
+        ) {
+          // Fallback to redirect mode for popup-blocked / cross-origin restricted browser environments
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        throw popupErr;
+      }
     } catch (err: any) {
       console.error('Google Sign-In Error:', err);
-      const customMsg = getAuthErrorMessage(err.code, 'Google sign-in failed');
+      const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
       setAuthError(customMsg);
       toast.error(customMsg);
     } finally {

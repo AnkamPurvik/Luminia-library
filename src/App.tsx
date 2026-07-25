@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db, purgeOldActivityLogs, cleanAuthUrlParams } from './lib/firebase';
@@ -22,6 +22,7 @@ import { lazy, Suspense } from 'react';
 
 // Lazy load pages for performance
 const Home = lazy(() => import('./pages/Home'));
+const PublicHome = lazy(() => import('./pages/PublicHome'));
 const OPAC = lazy(() => import('./pages/OPAC'));
 const UserDashboard = lazy(() => import('./pages/UserDashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -32,6 +33,7 @@ const Login = lazy(() => import('./pages/Login'));
 const ActivityTimeline = lazy(() => import('./pages/ActivityTimeline'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotificationCenter = lazy(() => import('./pages/NotificationCenter'));
+
 
 function AppContent({ 
   user, 
@@ -47,20 +49,36 @@ function AppContent({
   const location = useLocation();
   const isAdmin = profile?.role === 'admin';
 
-  // Render Login page standalone without header/sidebar
-  if (location.pathname === '/login') {
+  // Standalone pages — render WITHOUT app shell (no sidebar/header)
+  const standaloneRoutes = ['/', '/login'];
+  const isStandalonePath = !user && standaloneRoutes.includes(location.pathname);
+
+  if (isStandalonePath || location.pathname === '/login') {
     return (
       <Suspense fallback={
         <div className="min-h-screen bg-bg-dark flex flex-col items-center justify-center">
           <Loader2 className="h-10 w-10 text-primary-accent animate-spin" />
         </div>
       }>
-        {user ? <Navigate to={(location.state as any)?.from?.pathname || "/"} replace /> : <Login />}
+        <Routes>
+          {/* Public Home — standalone landing */}
+          <Route 
+            path="/" 
+            element={user ? <Navigate to="/" replace /> : <PublicHome />} 
+          />
+          {/* Login — standalone */}
+          <Route 
+            path="/login" 
+            element={user ? <Navigate to={(location.state as any)?.from?.pathname || "/"} replace /> : <Login />} 
+          />
+          {/* Catch-all for unauthenticated: redirect to public home */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </Suspense>
     );
   }
 
-  // App Shell
+  // Authenticated App Shell
   return (
     <div className="h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-hidden flex">
       <Toaster position="top-center" />
@@ -84,56 +102,35 @@ function AppContent({
             </div>
           }>
             <Routes>
-              {/* Homepage: Shows Member Command Center when logged in, Public Landing/Catalog when guest */}
-              <Route 
-                path="/" 
-                element={
-                  user ? (
-                    <Home searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} profile={profile} />
-                  ) : (
-                    <OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />
-                  )
-                } 
-              />
+              {/* Logged-in Home */}
+              <Route path="/" element={<Home searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} profile={profile} />} />
 
-              {/* Public Catalog Route */}
+              {/* Catalog */}
               <Route path="/catalog" element={<OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />} />
               <Route path="/book/:id" element={<BookDetail user={user} profile={profile} />} />
 
               {/* Protected User Routes */}
-              <Route 
-                path="/dashboard" 
-                element={user ? <UserDashboard user={user} profile={profile} /> : <Navigate to="/login" state={{ from: location }} replace />} 
-              />
-              <Route 
-                path="/notifications" 
-                element={user ? <NotificationCenter /> : <Navigate to="/login" state={{ from: location }} replace />} 
-              />
-              <Route 
-                path="/pro" 
-                element={user ? <LuminaPro user={user} profile={profile} /> : <Navigate to="/login" state={{ from: location }} replace />} 
-              />
-              <Route 
-                path="/settings" 
-                element={user ? <Settings /> : <Navigate to="/login" state={{ from: location }} replace />} 
-              />
+              <Route path="/dashboard" element={<UserDashboard user={user} profile={profile} />} />
+              <Route path="/notifications" element={<NotificationCenter />} />
+              <Route path="/pro" element={<LuminaPro user={user} profile={profile} />} />
+              <Route path="/settings" element={<Settings />} />
 
               {/* Protected Admin Routes */}
               <Route 
                 path="/admin" 
-                element={user ? (isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" replace />) : <Navigate to="/login" state={{ from: location }} replace />} 
+                element={isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" replace />} 
               />
               <Route 
                 path="/admin/book/:id" 
-                element={user ? (isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" replace />) : <Navigate to="/login" state={{ from: location }} replace />} 
+                element={isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" replace />} 
               />
               <Route 
                 path="/admin/timeline" 
-                element={user ? (isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" replace />) : <Navigate to="/login" state={{ from: location }} replace />} 
+                element={isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" replace />} 
               />
 
-              {/* Login fallback */}
-              <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+              {/* Login redirect if already authenticated */}
+              <Route path="/login" element={<Navigate to="/" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
