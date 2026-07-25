@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
   return {
     plugins: [react(), tailwindcss()],
-    base: '/Luminia-library/',
+    // GitHub Pages serves this app from a /Luminia-library/ subpath, but Netlify
+    // serves it from the site root — using the GH Pages base on Netlify causes
+    // every asset URL to 404, which renders as a blank page.
+    base: process.env.NETLIFY ? '/' : '/Luminia-library/',
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
     },
