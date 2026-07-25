@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db, purgeOldActivityLogs, cleanAuthUrlParams } from './lib/firebase';
@@ -33,6 +33,99 @@ const ActivityTimeline = lazy(() => import('./pages/ActivityTimeline'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotificationCenter = lazy(() => import('./pages/NotificationCenter'));
 
+function AppContent({ 
+  user, 
+  profile, 
+  searchQuery, 
+  setSearchQuery 
+}: { 
+  user: FirebaseUser | null; 
+  profile: UserProfile | null; 
+  searchQuery: string; 
+  setSearchQuery: (q: string) => void; 
+}) {
+  const location = useLocation();
+  const isAdmin = profile?.role === 'admin';
+
+  // Strict Unauthenticated Route Guard — render Login standalone with zero layout flash
+  if (!user) {
+    return (
+      <Suspense fallback={
+        <div className="min-h-screen bg-bg-dark flex flex-col items-center justify-center">
+          <Loader2 className="h-10 w-10 text-primary-accent animate-spin" />
+        </div>
+      }>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="*" element={<Navigate to="/login" state={{ from: location }} replace />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  // Authenticated App Shell
+  return (
+    <div className="h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-hidden flex">
+      <Toaster position="top-center" />
+      
+      {/* Desktop Sidebar — hidden on mobile */}
+      <div className="hidden md:block">
+        <Sidebar profile={profile} isAdmin={isAdmin} />
+      </div>
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Header profile={profile} searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+        
+        {/* Extra bottom padding on mobile for bottom nav */}
+        <main className="flex-1 overflow-y-auto custom-scrollbar relative pb-20 md:pb-0">
+          <Suspense fallback={
+            <div className="flex flex-col items-center justify-center py-40">
+              <div className="relative">
+                <div className="absolute inset-0 bg-primary-accent/20 blur-2xl animate-pulse rounded-full"></div>
+                <Loader2 className="h-10 w-10 text-primary-accent animate-spin relative z-10" />
+              </div>
+            </div>
+          }>
+            <Routes>
+              <Route path="/" element={<Home searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} profile={profile} />} />
+              <Route path="/catalog" element={<OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />} />
+              <Route path="/book/:id" element={<BookDetail user={user} profile={profile} />} />
+              <Route path="/dashboard" element={<UserDashboard user={user} profile={profile} />} />
+              <Route path="/notifications" element={<NotificationCenter />} />
+              <Route path="/pro" element={<LuminaPro user={user} profile={profile} />} />
+              <Route path="/settings" element={<Settings />} />
+
+              {/* Admin Guarded Routes */}
+              <Route 
+                path="/admin" 
+                element={isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" replace />} 
+              />
+              <Route 
+                path="/admin/book/:id" 
+                element={isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" replace />} 
+              />
+              <Route 
+                path="/admin/timeline" 
+                element={isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" replace />} 
+              />
+
+              {/* Redirect /login if already logged in */}
+              <Route path="/login" element={<Navigate to={location.state?.from?.pathname || "/"} replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <MobileNav profile={profile} isAdmin={isAdmin} />
+
+      {/* Floating Chat Widget */}
+      <ChatWidget />
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -40,17 +133,26 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    // Sanitize any sensitive tokens/API keys from browser URL bar on mount
     cleanAuthUrlParams();
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
       if (currentUser) {
-        cleanAuthUrlParams();
+        try {
+          // Verify backend token freshness
+          await currentUser.getIdToken(true);
+          setUser(currentUser);
+        } catch (tokenErr) {
+          console.error("Backend session token invalid/expired:", tokenErr);
+          await auth.signOut();
+          setUser(null);
+          setProfile(null);
+        }
       } else {
+        setUser(null);
         setProfile(null);
         setIsLoading(false);
       }
+      cleanAuthUrlParams();
     });
 
     return () => unsubscribe();
@@ -109,75 +211,19 @@ export default function App() {
     );
   }
 
-  const isAdmin = profile?.role === 'admin';
-
   return (
     <ThemeProvider>
       <SettingsProvider>
         <NotificationProvider>
           <Router>
-            <div className="h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-hidden flex">
-            <Toaster position="top-center" />
-            
-            {/* Desktop Sidebar — hidden on mobile */}
-            <div className="hidden md:block">
-              <Sidebar profile={profile} isAdmin={isAdmin} />
-            </div>
-
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-              <Header profile={profile} searchQuery={searchQuery} onSearchChange={setSearchQuery} />
-              
-              {/* Extra bottom padding on mobile for bottom nav */}
-              <main className="flex-1 overflow-y-auto custom-scrollbar relative pb-20 md:pb-0">
-                <Suspense fallback={
-                  <div className="flex flex-col items-center justify-center py-40">
-                    <div className="relative">
-                      <div className="absolute inset-0 bg-primary-accent/20 blur-2xl animate-pulse rounded-full"></div>
-                      <Loader2 className="h-10 w-10 text-primary-accent animate-spin relative z-10" />
-                    </div>
-                  </div>
-                }>
-                  <Routes>
-                    <Route path="/" element={<Home searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} profile={profile} />} />
-                    <Route path="/catalog" element={<OPAC searchQuery={searchQuery} onSearchChange={setSearchQuery} user={user} />} />
-                    <Route path="/book/:id" element={<BookDetail user={user} profile={profile} />} />
-                    <Route path="/login" element={<Login />} />
-                    <Route 
-                      path="/dashboard" 
-                      element={user ? <UserDashboard user={user} profile={profile} /> : <Navigate to="/" />} 
-                    />
-                    <Route 
-                      path="/admin" 
-                      element={isAdmin ? <AdminDashboard user={user} profile={profile} /> : <Navigate to="/" />} 
-                    />
-                    <Route 
-                      path="/admin/book/:id" 
-                      element={isAdmin ? <AdminBookDetail user={user} profile={profile} /> : <Navigate to="/" />} 
-                    />
-                    <Route 
-                      path="/admin/timeline" 
-                      element={isAdmin ? <ActivityTimeline user={user} profile={profile} searchQuery={searchQuery} /> : <Navigate to="/" />} 
-                    />
-                    <Route 
-                      path="/notifications" 
-                      element={user ? <NotificationCenter /> : <Navigate to="/" />} 
-                    />
-                    <Route path="/pro" element={<LuminaPro user={user} profile={profile} />} />
-                    <Route path="/settings" element={<Settings />} />
-                    <Route path="*" element={<Navigate to="/" />} />
-                  </Routes>
-                </Suspense>
-              </main>
-            </div>
-          </div>
-
-          {/* Mobile Bottom Nav */}
-          <MobileNav profile={profile} isAdmin={isAdmin} />
-
-          {/* Floating Chat Widget */}
-          <ChatWidget />
-        </Router>
-       </NotificationProvider>
+            <AppContent 
+              user={user} 
+              profile={profile} 
+              searchQuery={searchQuery} 
+              setSearchQuery={setSearchQuery} 
+            />
+          </Router>
+        </NotificationProvider>
       </SettingsProvider>
     </ThemeProvider>
   );

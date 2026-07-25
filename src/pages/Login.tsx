@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { 
   sendSignInLinkToEmail, 
   isSignInWithEmailLink, 
@@ -13,22 +13,50 @@ import {
 } from 'firebase/auth';
 import { auth, cleanAuthUrlParams } from '../lib/firebase';
 import { motion, AnimatePresence } from 'motion/react';
-import { Mail, Lock, User, ArrowRight, Loader2, Library, CheckCircle2, Key, Send } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, Loader2, Library, CheckCircle2, Key, Send, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import heroImage from '../assets/login-hero.png';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromPath = (location.state as any)?.from?.pathname || '/';
+
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   
   // Auth Method: 'password' (Standard) or 'magic-link' (Secure Access Link)
   const [authMethod, setAuthMethod] = useState<'password' | 'magic-link'>('password');
   const [linkSent, setLinkSent] = useState(false);
+
+  const getAuthErrorMessage = (code: string, fallback: string): string => {
+    switch (code) {
+      case 'auth/user-not-found':
+        return 'No registered account found with this email address.';
+      case 'auth/wrong-password':
+      case 'auth/invalid-credential':
+        return 'Invalid email address or password. Please verify credentials.';
+      case 'auth/invalid-email':
+        return 'Please enter a valid email address.';
+      case 'auth/email-already-in-use':
+        return 'An account with this email address already exists. Please log in instead.';
+      case 'auth/weak-password':
+        return 'Password should be at least 6 characters long.';
+      case 'auth/too-many-requests':
+        return 'Too many failed attempts. Account temporarily locked for security. Please try again later.';
+      case 'auth/popup-closed-by-user':
+        return 'Google sign-in popup was closed before completing authentication.';
+      case 'auth/network-request-failed':
+        return 'Network connection error. Please check your internet connection.';
+      default:
+        return fallback || 'Authentication failed. Please verify credentials.';
+    }
+  };
 
   // 1. Complete Secure Access Link Sign-In when returning to the app
   useEffect(() => {
@@ -38,7 +66,6 @@ export default function Login() {
         setLoading(true);
         let emailForSignIn = window.localStorage.getItem('emailForSignIn');
         
-        // Dynamic email extraction from the URL query parameters to enable seamless cross-device authentication
         if (!emailForSignIn) {
           try {
             const urlObj = new URL(url);
@@ -46,7 +73,6 @@ export default function Login() {
             emailForSignIn = searchParams.get('email');
             
             if (!emailForSignIn && urlObj.hash.includes('?')) {
-              // Also check for queries inside hash router pathing
               const hashParts = urlObj.hash.split('?');
               if (hashParts.length > 1) {
                 const hashParams = new URLSearchParams(hashParts[1]);
@@ -58,13 +84,14 @@ export default function Login() {
           }
         }
         
-        // Handle cross-device/browser security prompt if email is missing from localStorage and URL
         if (!emailForSignIn) {
           emailForSignIn = window.prompt('Please confirm your email address to complete sign-in:');
         }
 
         if (!emailForSignIn) {
-          toast.error('Email address is required to complete authentication.');
+          const msg = 'Email address is required to complete authentication.';
+          setAuthError(msg);
+          toast.error(msg);
           cleanAuthUrlParams();
           setLoading(false);
           return;
@@ -75,10 +102,12 @@ export default function Login() {
           window.localStorage.removeItem('emailForSignIn');
           toast.success('Successfully authenticated with Secure Access Link!');
           cleanAuthUrlParams();
-          navigate('/dashboard');
+          navigate(fromPath, { replace: true });
         } catch (err: any) {
           console.error('Secure Access Link Sign-In Error:', err);
-          toast.error(err.message || 'Failed to authenticate with the secure access link.');
+          const customMsg = getAuthErrorMessage(err.code, err.message);
+          setAuthError(customMsg);
+          toast.error(customMsg);
         } finally {
           cleanAuthUrlParams();
           setLoading(false);
@@ -89,38 +118,68 @@ export default function Login() {
     };
 
     completeMagicLinkSignIn();
-  }, [navigate]);
+  }, [navigate, fromPath]);
 
-  // 2. Redirect to dashboard if already authenticated
+  // 2. Redirect if already authenticated
   useEffect(() => {
     const unsub = auth.onAuthStateChanged((user) => {
       if (user && !isSignInWithEmailLink(auth, window.location.href)) {
-        navigate('/dashboard');
+        navigate(fromPath, { replace: true });
       }
     });
     return () => unsub();
-  }, [navigate]);
+  }, [navigate, fromPath]);
 
   // 3. Handle Standard Password Login / Sign Up
   const handleStandardAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setAuthError('Please enter your email address.');
+      return;
+    }
+    if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setAuthError('Please enter a valid email address format (e.g. name@domain.com).');
+      return;
+    }
+    if (!isLogin && !name.trim()) {
+      setAuthError('Please enter your full name for reader registration.');
+      return;
+    }
+    if (!password) {
+      setAuthError('Please enter your password.');
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError('Password must be at least 6 characters long.');
+      return;
+    }
+
     setLoading(true);
 
     try {
+      if (auth.currentUser) {
+        await auth.signOut();
+      }
+
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, cleanEmail, password);
         toast.success('Welcome back!');
       } else {
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(userCredential.user, {
-          displayName: name
+          displayName: name.trim()
         });
         toast.success('Reader account created successfully!');
       }
-      navigate('/dashboard');
+      navigate(fromPath, { replace: true });
     } catch (err: any) {
-      console.error(err);
-      toast.error(err.message || 'Authentication failed. Please verify credentials.');
+      console.error('Standard Auth Error:', err);
+      const customMsg = getAuthErrorMessage(err.code, err.message);
+      setAuthError(customMsg);
+      toast.error(customMsg);
     } finally {
       setLoading(false);
     }
@@ -129,66 +188,80 @@ export default function Login() {
   // 4. Dispatch Secure Access Link (Passwordless)
   const handleSendMagicLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) {
-      toast.error('Please enter your email address first.');
+    setAuthError(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      const msg = 'Please enter a valid email address first.';
+      setAuthError(msg);
+      toast.error(msg);
       return;
     }
     setLoading(true);
     try {
       const actionCodeSettings = {
-        // Dynamically point to the login page supporting hash router and embedding the email for prompt‑free secure logins
-        url: `${window.location.origin}${window.location.pathname}#/login?email=${encodeURIComponent(email)}`,
+        url: `${window.location.origin}${window.location.pathname}#/login?email=${encodeURIComponent(cleanEmail)}`,
         handleCodeInApp: true,
       };
 
-      // Store email in local storage for confirmation step on return
-      window.localStorage.setItem('emailForSignIn', email);
-
-      // Trigger Firebase Magic Link Delivery
-      await sendSignInLinkToEmail(auth, email, actionCodeSettings);
+      window.localStorage.setItem('emailForSignIn', cleanEmail);
+      await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
       
       setLinkSent(true);
       toast.success('Secure access link dispatched to your inbox!');
     } catch (err: any) {
       console.error('Magic Link Send Error:', err);
-      toast.error(err.message || 'Failed to dispatch secure access link. Please check your config.');
+      const customMsg = getAuthErrorMessage(err.code, err.message);
+      setAuthError(customMsg);
+      toast.error(customMsg);
     } finally {
       setLoading(false);
     }
   };
 
   const handleForgotPassword = async () => {
-    if (!email) {
-      toast.error('Please enter your email address in the field first.');
+    setAuthError(null);
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      const msg = 'Please enter a valid email address in the field first.';
+      setAuthError(msg);
+      toast.error(msg);
       return;
     }
     setLoading(true);
     try {
       const actionCodeSettings = {
-        // Point back to the login page supporting hash routing
         url: window.location.origin + window.location.pathname + '#/login',
       };
-      await sendPasswordResetEmail(auth, email, actionCodeSettings);
+      await sendPasswordResetEmail(auth, cleanEmail, actionCodeSettings);
       toast.success('Secure password reset link dispatched to your inbox!');
     } catch (err: any) {
       console.error('Password Reset Error:', err);
-      toast.error(err.message || 'Failed to dispatch password reset link.');
+      const customMsg = getAuthErrorMessage(err.code, err.message);
+      setAuthError(customMsg);
+      toast.error(customMsg);
     } finally {
       setLoading(false);
     }
   };
 
   const handleGoogleSignIn = async () => {
+    setAuthError(null);
     setLoading(true);
     const provider = new GoogleAuthProvider();
     try {
+      if (auth.currentUser) {
+        await auth.signOut();
+      }
       await signInWithPopup(auth, provider);
       toast.success('Signed in with Google!');
       cleanAuthUrlParams();
-      navigate('/dashboard');
+      navigate(fromPath, { replace: true });
     } catch (err: any) {
-      console.error(err);
-      toast.error('Google sign-in failed');
+      console.error('Google Sign-In Error:', err);
+      const customMsg = getAuthErrorMessage(err.code, 'Google sign-in failed');
+      setAuthError(customMsg);
+      toast.error(customMsg);
     } finally {
       cleanAuthUrlParams();
       setLoading(false);
@@ -350,12 +423,22 @@ export default function Login() {
                       type="password"
                       required
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setAuthError(null);
+                      }}
                       placeholder="••••••••"
                       className="block w-full pl-14 pr-6 py-4 bg-white/5 border border-white/5 rounded-2xl focus:bg-white/10 focus:ring-4 focus:ring-primary-accent/10 focus:border-primary-accent/40 outline-none transition-all placeholder:text-slate-700 text-white font-black text-xs uppercase tracking-widest"
                     />
                   </div>
                 </div>
+
+                {authError && (
+                  <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-3">
+                    <AlertCircle size={18} className="shrink-0 text-rose-400" />
+                    <span>{authError}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
