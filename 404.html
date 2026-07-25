@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Luminia Library</title>
+  <script>
+    // GH Pages 404 redirect trick — preserves path as hash for HashRouter
+    var path = window.location.pathname;
+    var base = '/Luminia-library/';
+    if (path !== base && path !== base.slice(0, -1)) {
+      var route = path.replace(base, '/');
+      window.location.replace(base + '#' + route + window.location.search);
+    } else {
+      window.location.replace(base);
+    }
+  </script>
+</head>
+<body></body>
+</html>
