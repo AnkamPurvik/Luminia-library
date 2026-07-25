@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, where, getDoc, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, where, getDoc, getDocs, limit } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType, logActivity } from '../lib/firebase';
 import { Book, UserProfile } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
