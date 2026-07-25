@@ -9,7 +9,7 @@ import {
   Package, BookOpen, Users, AlertCircle, TrendingUp,
   X, Save, Hash, Tag, Type, Image as ImageIcon, Sparkles,
   History, RotateCcw, Shield, Activity, Calendar, Clock, ArrowRight,
-  CheckCircle2, MessageCircle, Database
+  CheckCircle2, MessageCircle, Database, Bell
 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { AdminSupportInbox } from '../components/ui/AdminSupportInbox';
