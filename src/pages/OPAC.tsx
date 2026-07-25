@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import { collection, onSnapshot, addDoc, doc, updateDoc, where, getDocs, getDoc, query } from 'firebase/firestore';
 import { signInWithPopup, GoogleAuthProvider, User as FirebaseUser } from 'firebase/auth';
 import { db, auth, handleFirestoreError, OperationType, logActivity } from '../lib/firebase';
@@ -54,12 +54,20 @@ const SAMPLE_BOOKS = [
   }
 ];
 
-export default function OPAC({ searchQuery: globalSearch, onSearchChange: setGlobalSearch, user }: { 
-  searchQuery: string, 
-  onSearchChange: (val: string) => void, 
+export default function OPAC({ 
+  searchQuery: globalSearch, 
+  onSearchChange: setGlobalSearch, 
+  user 
+}: { 
+  searchQuery: string; 
+  onSearchChange: (val: string) => void; 
   user: FirebaseUser | null 
 }) {
   const navigate = useNavigate();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
   
   const [allBooks, setAllBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);

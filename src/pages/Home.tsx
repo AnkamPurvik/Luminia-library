@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, Navigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot, getDocs, limit, doc, updateDoc } from 'firebase/firestore';
 import { User as FirebaseUser } from 'firebase/auth';
 import { db, logActivity } from '../lib/firebase';
@@ -21,6 +21,10 @@ interface HomeProps {
 
 export default function Home({ searchQuery, onSearchChange, user, profile }: HomeProps) {
   const navigate = useNavigate();
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
   const [activeLoans, setActiveLoans] = useState<(Transaction & { bookTitle?: string; bookCover?: string })[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
   const [reservations, setReservations] = useState<(Reservation & { bookTitle?: string; bookCover?: string })[]>([]);
