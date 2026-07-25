@@ -7,7 +7,11 @@
 > - 📄 **[IDP Project Report](./docs/IDP_Project_Report.pdf)** - Institutional project documentation and report.
 > - 📖 **[README-FEATURES.md](./README-FEATURES.md)** - Detailed technical feature walkthrough & overdue risk scoring math guide.
 
-![Lumina Preview](https://via.placeholder.com/1200x600/6366f1/ffffff?text=Luminia+Library+Management+System)
+## 📸 Previews
+
+| 🏛️ Library Command Center & Dashboard | 🌌 Knowledge Universe Catalog Landing |
+| :---: | :---: |
+| ![Command Center](./docs/screenshots/dashboard_preview.png) | ![Catalog Landing](./docs/screenshots/landing_preview.png) |
 
 ---
 
@@ -70,6 +74,9 @@ npm run dev
 ```
 Luminia library/
 ├── docs/
+│   ├── screenshots/              # UI preview screenshots
+│   │   ├── dashboard_preview.png
+│   │   └── landing_preview.png
 │   └── IDP_Project_Report.pdf   # Institutional Project Report PDF
 ├── src/
 │   ├── components/               # Layouts, Modals, Support Inbox
