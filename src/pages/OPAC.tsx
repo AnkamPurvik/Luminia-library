@@ -64,10 +64,6 @@ export default function OPAC({
   user: FirebaseUser | null 
 }) {
   const navigate = useNavigate();
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
   
   const [allBooks, setAllBooks] = useState<Book[]>([]);
   const [isLoading, setIsLoading] = useState(true);
