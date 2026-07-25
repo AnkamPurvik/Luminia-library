@@ -29,15 +29,24 @@ export interface FirestoreErrorInfo {
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const currentUser = auth.currentUser;
+  const rawMsg = error instanceof Error ? error.message : String(error);
+  const errCode = (error as any)?.code || 'unknown-code';
+  
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: rawMsg,
     operationType,
     path
   };
+
+  console.error(`[Firestore Diagnostic] Operation: ${operationType} | Path: ${path} | Auth UID: ${currentUser?.uid || 'NONE'} | Auth Email: ${currentUser?.email || 'NONE'} | Error Code: ${errCode} | Message:`, rawMsg, error);
+
+  if (rawMsg.includes('permission') || errCode.includes('permission')) {
+    toast.error(`Permission Error [${operationType} on ${path || 'resource'}]: Check admin privileges or security rules.`);
+  } else {
+    toast.error(`${operationType.toUpperCase()} error: ${errInfo.error}`);
+  }
   
-  // Cleaned: Removed sensitive authInfo logging to prevent data leaks
-  console.error(`Firestore Error [${operationType}] at ${path}:`, errInfo.error);
-  toast.error(`${operationType.toUpperCase()} error: ${errInfo.error}`);
   throw new Error(errInfo.error);
 }
 

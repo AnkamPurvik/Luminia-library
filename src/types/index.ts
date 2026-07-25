@@ -81,6 +81,9 @@ export interface Reservation {
   bookTitle?: string;
   bookCover?: string;
   isPro?: boolean;
+  isAutomated?: boolean;
+  markedReadyAt?: string;
+  markedReadyBy?: string;
 }
 
 export interface ActivityLog {

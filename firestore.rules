@@ -51,8 +51,11 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated() &&
-        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
-         isSystemOwner());
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Library Administrator')) ||
+         isSystemOwner() ||
+         (request.auth.token != null && 'role' in request.auth.token && request.auth.token.role == 'admin'));
     }
 
     function isSystemOwner() {
@@ -165,8 +168,7 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && isValidReservation(request.resource.data) && 
                     (isOwner(request.resource.data.userId) || isAdmin());
-      allow update: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin()) &&
-                    request.resource.data.status in ['pending', 'ready', 'fulfilled', 'expired', 'cancelled'];
+      allow update: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
       allow delete: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
     }
 

@@ -16,6 +16,7 @@ import { AdminSupportInbox } from '../components/ui/AdminSupportInbox';
 import toast from 'react-hot-toast';
 
 import { User as FirebaseUser } from 'firebase/auth';
+import { processPendingReservationsForBook } from '../services/reservationService';
 
 export default function AdminDashboard({ user, profile }: { user: FirebaseUser | null, profile: UserProfile | null }) {
   const navigate = useNavigate();
@@ -405,9 +406,12 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
           details: `ISBN: ${formData.isbn}`,
           status: 'INFO'
         });
+        if ((formData.availableCopies || 0) > 0) {
+          await processPendingReservationsForBook(editingBook.id, formData.availableCopies);
+        }
         toast.success('Book updated successfully!');
       } else {
-        await addDoc(collection(db, 'books'), formData);
+        const newBookRef = await addDoc(collection(db, 'books'), formData);
         await logActivity({
           type: 'admin',
           user: { name: auth.currentUser?.displayName || 'Admin' },
@@ -415,6 +419,9 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
           details: `Author: ${formData.author}`,
           status: 'SUCCESS'
         });
+        if ((formData.availableCopies || 0) > 0) {
+          await processPendingReservationsForBook(newBookRef.id, formData.availableCopies);
+        }
         toast.success('Book added successfully!');
       }
       setIsModalOpen(false);
@@ -622,54 +629,11 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
           createdAt: returnDate
         });
 
-        // 3.5 Check for Pending Reservations (Pro priority first) and trigger ready status
+        // 3.5 Check for Pending Reservations and trigger auto-ready status for next in line
         try {
-          const proResQuery = query(
-            collection(db, 'reservations'),
-            where('bookId', '==', transaction.bookId),
-            where('status', '==', 'pending'),
-            where('isPro', '==', true),
-            limit(1)
-          );
-          let resSnap = await getDocs(proResQuery);
-          if (resSnap.empty) {
-            const genResQuery = query(
-              collection(db, 'reservations'),
-              where('bookId', '==', transaction.bookId),
-              where('status', '==', 'pending'),
-              limit(1)
-            );
-            resSnap = await getDocs(genResQuery);
-          }
-
-          if (!resSnap.empty) {
-            const oldestRes = resSnap.docs[0];
-            const resData = oldestRes.data();
-            const expiresAt = new Date();
-            expiresAt.setHours(expiresAt.getHours() + 48);
-
-            await updateDoc(doc(db, 'reservations', oldestRes.id), {
-              status: 'ready',
-              pickupExpiresAt: expiresAt.toISOString(),
-              notifiedAt: returnDate
-            });
-
-            await addDoc(collection(db, 'notifications'), {
-              userId: resData.userId,
-              bookId: transaction.bookId,
-              bookTitle: transaction.bookTitle || bookData?.title || 'Book',
-              message: `Your reserved book "${transaction.bookTitle || bookData?.title}" is ready for pickup! Please collect it at the library desk within 48 hours.`,
-              type: 'availability',
-              priority: 'high',
-              read: false,
-              createdAt: returnDate,
-              expiresAt: expiresAt.toISOString(),
-              canOneClickBorrow: true,
-              reservationId: oldestRes.id
-            });
-          }
+          await processPendingReservationsForBook(transaction.bookId, 1);
         } catch (resCheckErr) {
-          console.error('Reservation check error on return approval:', resCheckErr);
+          console.error('Reservation auto-process error on return approval:', resCheckErr);
         }
 
         // 4. Log Activity
@@ -700,7 +664,10 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
       await updateDoc(doc(db, 'reservations', reservation.id), {
         status: 'ready',
         pickupExpiresAt: expiresAt.toISOString(),
-        notifiedAt: now
+        notifiedAt: now,
+        markedReadyAt: now,
+        markedReadyBy: auth.currentUser?.email || profile?.name || 'admin',
+        isAutomated: false
       });
 
       await addDoc(collection(db, 'notifications'), {
@@ -1345,11 +1312,22 @@ export default function AdminDashboard({ user, profile }: { user: FirebaseUser |
                           <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">
                             Reserved: {new Date(res.reservationDate).toLocaleDateString('en-GB')}
                           </p>
-                          <div className="pt-1">
+                          <div className="pt-1 flex flex-wrap gap-1.5 items-center">
                             {isReady ? (
-                              <span className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                📦 Ready for Pickup (Expires in {hoursLeft}h)
-                              </span>
+                              <>
+                                <span className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                  📦 Ready for Pickup (Expires in {hoursLeft}h)
+                                </span>
+                                {res.isAutomated || res.markedReadyBy === 'auto' ? (
+                                  <span className="px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-purple-500/10 text-purple-400 border border-purple-500/20 flex items-center gap-1">
+                                    <Sparkles size={10} /> Auto-marked
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                                    👤 Manually marked
+                                  </span>
+                                )}
+                              </>
                             ) : (
                               <span className="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-400 border border-amber-500/20">
                                 ⏳ Pending in Queue
