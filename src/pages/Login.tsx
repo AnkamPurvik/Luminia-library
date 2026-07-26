@@ -305,15 +305,9 @@ export default function Login() {
     } catch (err: any) {
       console.error('[Auth Flow] Google Sign-In error:', err);
       if (err?.code === 'auth/popup-blocked') {
-        console.log('[Auth Flow] Popup blocked by browser settings, falling back to seamless redirect...');
-        try {
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch (redirectErr: any) {
-          const rMsg = getAuthErrorMessage(redirectErr.code, redirectErr.message);
-          setAuthError(rMsg);
-          toast.error(rMsg);
-        }
+        const msg = 'Google sign-in popup was blocked by your browser settings. Please allow popups for this site in your browser URL bar and try again.';
+        setAuthError(msg);
+        toast.error('Popup blocked. Please allow popups for this site.');
       } else if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
         const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
         setAuthError(customMsg);
