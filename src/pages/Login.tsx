@@ -287,6 +287,7 @@ export default function Login() {
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setLoading(true);
+
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -300,9 +301,7 @@ export default function Login() {
     } catch (err: any) {
       console.error('[Auth Flow] Google Sign-In error:', err);
       if (err?.code === 'auth/popup-blocked') {
-        const msg = getAuthErrorMessage('auth/popup-blocked', 'Popup blocked by browser');
-        setAuthError(msg);
-        toast.error(msg);
+        console.log('[Auth Flow] Popup blocked by browser settings, falling back to seamless redirect...');
         try {
           await signInWithRedirect(auth, provider);
           return;
