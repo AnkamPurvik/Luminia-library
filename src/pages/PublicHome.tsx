@@ -12,58 +12,58 @@ export default function PublicHome() {
          PAGE-WIDE FIXED AMBIENT BACKGROUND LAYERS
          ═══════════════════════════════════════════════════ */}
 
-      {/* ═══ LAYER 1: Drifting Ambient Blobs (Page-wide) ═══ */}
+      {/* ═══ LAYER 1: Calm Drifting Ambient Blobs (Page-wide) ═══ */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         {/* Top-left indigo blob */}
         <div
-          className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[900px] h-[900px] rounded-full opacity-40"
+          className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[900px] h-[900px] rounded-full opacity-30"
           style={{
-            background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.45) 45%, transparent 70%)',
-            filter: 'blur(110px)',
+            background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.35) 45%, transparent 70%)',
+            filter: 'blur(130px)',
           }}
         />
-        {/* Bottom-right purple blob */}
+        {/* Mid-right purple blob */}
         <div
-          className="landing-blob landing-blob-2 absolute top-[40%] -right-[15%] w-[850px] h-[850px] rounded-full opacity-35"
+          className="landing-blob landing-blob-2 absolute top-[40%] -right-[15%] w-[850px] h-[850px] rounded-full opacity-25"
           style={{
-            background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.4) 45%, transparent 70%)',
+            background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.3) 45%, transparent 70%)',
+            filter: 'blur(140px)',
+          }}
+        />
+        {/* Lower-left cyan accent blob */}
+        <div
+          className="landing-blob landing-blob-3 absolute top-[70%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-20"
+          style={{
+            background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.25) 45%, transparent 70%)',
             filter: 'blur(120px)',
-          }}
-        />
-        {/* Mid-page cyan/blue accent blob */}
-        <div
-          className="landing-blob landing-blob-3 absolute top-[70%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-30"
-          style={{
-            background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.35) 45%, transparent 70%)',
-            filter: 'blur(100px)',
           }}
         />
       </div>
 
-      {/* ═══ LAYER 2: Page-wide Dot-Grid Pattern with Mask ═══ */}
+      {/* ═══ LAYER 2: Subtle Page-wide Dot-Grid Pattern ═══ */}
       <div
         className="fixed inset-0 z-0 pointer-events-none"
         style={{
-          backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.5) 1.5px, transparent 1.5px)',
-          backgroundSize: '36px 36px',
-          opacity: 0.22,
+          backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.4) 1px, transparent 1px)',
+          backgroundSize: '40px 40px',
+          opacity: 0.12,
           maskImage: 'radial-gradient(ellipse 90% 90% at 50% 50%, black 50%, transparent 95%)',
           WebkitMaskImage: 'radial-gradient(ellipse 90% 90% at 50% 50%, black 50%, transparent 95%)',
         }}
       />
 
-      {/* ═══ LAYER 3: Page-wide Floating Particles ═══ */}
+      {/* ═══ LAYER 3: Gentle Floating Particles ═══ */}
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
-        {Array.from({ length: 15 }).map((_, i) => {
-          const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧', '📚', '📖', '🔖', '✦', '◇'];
-          const sizes = [14, 16, 18, 20, 14, 16, 12, 18, 14, 16, 18, 14, 16, 12, 15];
-          const lefts = [4, 12, 22, 34, 45, 56, 68, 78, 88, 95, 28, 62, 82, 18, 50];
-          const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16, 4, 9, 13, 1, 6];
-          const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29, 23, 31, 26, 21, 27];
+        {Array.from({ length: 8 }).map((_, i) => {
+          const icons = ['📖', '✦', '🔖', '📄', '◇', '📚', '✧', '▫'];
+          const sizes = [12, 14, 16, 14, 12, 16, 14, 12];
+          const lefts = [8, 22, 38, 54, 68, 82, 92, 44];
+          const delays = [0, 6, 12, 4, 10, 16, 2, 8];
+          const durations = [35, 42, 38, 45, 40, 48, 36, 44];
           return (
             <span
               key={i}
-              className="landing-particle absolute text-primary-accent/35 font-bold"
+              className="landing-particle absolute text-primary-accent/20 font-medium pointer-events-none"
               style={{
                 left: `${lefts[i]}%`,
                 bottom: '-5%',
@@ -78,9 +78,9 @@ export default function PublicHome() {
         })}
       </div>
 
-      {/* ═══ LAYER 4: Page-wide Film Grain Overlay ═══ */}
+      {/* ═══ LAYER 4: Static Subtle Film Grain (No Shaking) ═══ */}
       <div
-        className="landing-grain landing-grain-shift fixed inset-0 z-0 pointer-events-none opacity-[0.06]"
+        className="landing-grain fixed inset-0 z-0 pointer-events-none opacity-[0.03]"
         style={{
           backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
           backgroundRepeat: 'repeat',

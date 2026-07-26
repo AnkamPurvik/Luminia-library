@@ -310,7 +310,38 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex bg-bg-dark font-sans overflow-hidden">
+    <div className="relative z-0 min-h-screen flex bg-bg-dark font-sans overflow-hidden">
+
+      {/* ═══ Calm Ambient Blobs (Login Page) ═══ */}
+      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+        <div
+          className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-25"
+          style={{
+            background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.3) 45%, transparent 70%)',
+            filter: 'blur(120px)',
+          }}
+        />
+        <div
+          className="landing-blob landing-blob-2 absolute -bottom-[15%] -right-[10%] w-[650px] h-[650px] rounded-full opacity-20"
+          style={{
+            background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.25) 45%, transparent 70%)',
+            filter: 'blur(130px)',
+          }}
+        />
+      </div>
+
+      {/* ═══ Subtle Dot Grid ═══ */}
+      <div
+        className="absolute inset-0 z-0 pointer-events-none"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.4) 1px, transparent 1px)',
+          backgroundSize: '40px 40px',
+          opacity: 0.1,
+          maskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 95%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 95%)',
+        }}
+      />
+
       {/* Left Side: Form */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center px-8 sm:px-16 lg:px-24 py-12 relative z-10">
         <div className="max-w-md w-full mx-auto">
