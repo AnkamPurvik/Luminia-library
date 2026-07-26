@@ -181,11 +181,12 @@ export default function App() {
         }
       } else {
         // Create initial profile if missing
+        const userEmail = user.email || `${user.uid}@luminia.internal`;
         const newProfile: UserProfile = {
           id: user.uid,
-          name: user.displayName || user.email?.split('@')[0] || 'Anonymous Member',
-          email: user.email || '',
-          role: user.email === 'purvik.ankam@gmail.com' ? 'admin' : 'member',
+          name: user.displayName || userEmail.split('@')[0] || 'Anonymous Member',
+          email: userEmail,
+          role: userEmail === 'purvik.ankam@gmail.com' ? 'admin' : 'member',
           membershipStatus: 'active',
           firebaseUid: user.uid,
           createdAt: new Date().toISOString()

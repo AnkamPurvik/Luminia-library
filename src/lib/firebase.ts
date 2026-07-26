@@ -8,9 +8,11 @@ import toast from 'react-hot-toast';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+
+// Initialize Firestore safely defaulting to standard database
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-}, firebaseConfig.firestoreDatabaseId);
+});
 export const storage = getStorage(app);
 
 export enum OperationType {
