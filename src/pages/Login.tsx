@@ -23,7 +23,8 @@ import heroImage from '../assets/login-hero.png';
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const fromPath = (location.state as any)?.from?.pathname || '/';
+  const rawFrom = (location.state as any)?.from?.pathname;
+  const fromPath = (rawFrom && rawFrom !== '/login' && rawFrom !== '/') ? rawFrom : '/dashboard';
 
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');

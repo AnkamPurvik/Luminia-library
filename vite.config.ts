@@ -13,11 +13,7 @@ export default defineConfig(({mode}) => {
   
   return {
     plugins: [react(), tailwindcss()],
-<<<<<<< HEAD
     base: basePath,
-=======
-    base: './',
->>>>>>> parent of 1c933e5 (updated)
     define: {
       'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
     },
