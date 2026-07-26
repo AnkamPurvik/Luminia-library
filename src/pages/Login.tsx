@@ -59,6 +59,10 @@ export default function Login() {
         return 'Domain unauthorized for Google Sign-In in Firebase Console. Add your current domain to Firebase Authentication > Settings > Authorized Domains.';
       case 'auth/operation-not-allowed':
         return 'Google Sign-In is currently disabled in Firebase Console. Please enable Google under Authentication > Sign-in method.';
+      case 'auth/multi-factor-auth-required':
+        return 'Multi-Factor Authentication (MFA) is required for this account. Please complete verification.';
+      case 'auth/account-exists-with-different-credential':
+        return 'An account already exists with the same email address but different sign-in credentials.';
       case 'auth/network-request-failed':
         return 'Network connection error. Please check your internet connection.';
       default:
