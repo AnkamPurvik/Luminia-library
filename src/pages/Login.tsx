@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { 
-  sendSignInLinkToEmail, 
-  isSignInWithEmailLink, 
+import {
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
   signInWithEmailLink,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInWithPopup, 
+  signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   GoogleAuthProvider,
@@ -31,7 +31,7 @@ export default function Login() {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  
+
   // Auth Method: 'password' (Standard) or 'magic-link' (Secure Access Link)
   const [authMethod, setAuthMethod] = useState<'password' | 'magic-link'>('password');
   const [linkSent, setLinkSent] = useState(false);
@@ -67,13 +67,13 @@ export default function Login() {
       if (isSignInWithEmailLink(auth, url)) {
         setLoading(true);
         let emailForSignIn = window.localStorage.getItem('emailForSignIn');
-        
+
         if (!emailForSignIn) {
           try {
             const urlObj = new URL(url);
             const searchParams = new URLSearchParams(urlObj.search);
             emailForSignIn = searchParams.get('email');
-            
+
             if (!emailForSignIn && urlObj.hash.includes('?')) {
               const hashParts = urlObj.hash.split('?');
               if (hashParts.length > 1) {
@@ -85,7 +85,7 @@ export default function Login() {
             console.error('Failed to parse email from URL:', e);
           }
         }
-        
+
         if (!emailForSignIn) {
           emailForSignIn = window.prompt('Please confirm your email address to complete sign-in:');
         }
@@ -208,7 +208,7 @@ export default function Login() {
 
       window.localStorage.setItem('emailForSignIn', cleanEmail);
       await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
-      
+
       setLinkSent(true);
       toast.success('Secure access link dispatched to your inbox!');
     } catch (err: any) {
@@ -285,7 +285,7 @@ export default function Login() {
       } catch (popupErr: any) {
         console.warn('Popup sign-in failed/blocked, triggering redirect sign-in fallback:', popupErr);
         if (
-          popupErr.code === 'auth/popup-blocked' || 
+          popupErr.code === 'auth/popup-blocked' ||
           popupErr.code === 'auth/popup-closed-by-user' ||
           popupErr.code === 'auth/cancelled-popup-request' ||
           popupErr.code === 'auth/internal-error' ||
@@ -327,34 +327,32 @@ export default function Login() {
               {isLogin ? 'Login' : 'Sign Up'}
             </h1>
             <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">
-              {isLogin 
-                ? 'Enter your credentials or request a secure sign-in link to access your library account.' 
+              {isLogin
+                ? 'Enter your credentials or request a secure sign-in link to access your library account.'
                 : 'Create a new reader account to get started.'}
             </p>
           </header>
 
           {/* Tab 1: Login vs Sign Up (Only shown for password auth or general layout) */}
           <div className="bg-white/5 p-1.5 rounded-2xl flex mb-6 border border-white/5 shadow-inner">
-            <button 
+            <button
               onClick={() => {
                 setIsLogin(true);
                 setLinkSent(false);
               }}
-              className={`flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl transition-all ${
-                isLogin ? 'bg-primary-accent text-white shadow-lg shadow-primary-accent/20' : 'text-slate-500 hover:text-slate-300'
-              }`}
+              className={`flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl transition-all ${isLogin ? 'bg-primary-accent text-white shadow-lg shadow-primary-accent/20' : 'text-slate-500 hover:text-slate-300'
+                }`}
             >
               Login
             </button>
-            <button 
+            <button
               onClick={() => {
                 setIsLogin(false);
                 setAuthMethod('password'); // Signup always goes through password route
                 setLinkSent(false);
               }}
-              className={`flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl transition-all ${
-                !isLogin ? 'bg-primary-accent text-white shadow-lg shadow-primary-accent/20' : 'text-slate-500 hover:text-slate-300'
-              }`}
+              className={`flex-1 py-3 text-[10px] font-black uppercase tracking-[0.2em] rounded-xl transition-all ${!isLogin ? 'bg-primary-accent text-white shadow-lg shadow-primary-accent/20' : 'text-slate-500 hover:text-slate-300'
+                }`}
             >
               Sign Up
             </button>
@@ -363,28 +361,26 @@ export default function Login() {
           {/* Tab 2: Standard Password vs Secure Access Link (Only shown during Login state) */}
           {isLogin && (
             <div className="flex gap-4 mb-10">
-              <button 
+              <button
                 type="button"
                 onClick={() => {
                   setAuthMethod('password');
                   setLinkSent(false);
                 }}
-                className={`flex-1 py-2.5 text-[9px] font-black uppercase tracking-wider rounded-xl transition-all border flex items-center justify-center gap-1.5 ${
-                  authMethod === 'password' 
-                    ? 'bg-primary-accent/15 border-primary-accent text-white shadow-xl shadow-primary-accent/10' 
+                className={`flex-1 py-2.5 text-[9px] font-black uppercase tracking-wider rounded-xl transition-all border flex items-center justify-center gap-1.5 ${authMethod === 'password'
+                    ? 'bg-primary-accent/15 border-primary-accent text-white shadow-xl shadow-primary-accent/10'
                     : 'bg-transparent border-white/5 text-slate-500 hover:text-slate-300'
-                }`}
+                  }`}
               >
                 Password Login
               </button>
-              <button 
+              <button
                 type="button"
                 onClick={() => setAuthMethod('magic-link')}
-                className={`flex-1 py-2.5 text-[9px] font-black uppercase tracking-wider rounded-xl transition-all border flex items-center justify-center gap-1.5 ${
-                  authMethod === 'magic-link' 
-                    ? 'bg-secondary-accent/15 border-secondary-accent text-white shadow-xl shadow-secondary-accent/10' 
+                className={`flex-1 py-2.5 text-[9px] font-black uppercase tracking-wider rounded-xl transition-all border flex items-center justify-center gap-1.5 ${authMethod === 'magic-link'
+                    ? 'bg-secondary-accent/15 border-secondary-accent text-white shadow-xl shadow-secondary-accent/10'
                     : 'bg-transparent border-white/5 text-slate-500 hover:text-slate-300'
-                }`}
+                  }`}
               >
                 <Key size={11} className="text-secondary-accent" />
                 Secure Access Link
@@ -394,12 +390,12 @@ export default function Login() {
 
           <AnimatePresence mode="wait">
             {authMethod === 'password' || !isLogin ? (
-              <motion.form 
+              <motion.form
                 key="password-form"
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -15 }}
-                onSubmit={handleStandardAuth} 
+                onSubmit={handleStandardAuth}
                 className="space-y-6"
               >
                 {!isLogin && (
@@ -447,8 +443,8 @@ export default function Login() {
                   <div className="flex items-center justify-between px-1">
                     <label className="text-[10px] font-black uppercase text-slate-500 tracking-[0.2em]">Password</label>
                     {isLogin && (
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         onClick={handleForgotPassword}
                         className="text-[10px] font-black uppercase tracking-widest text-primary-accent hover:text-primary-accent/80 transition-colors"
                       >
@@ -497,7 +493,7 @@ export default function Login() {
                 </button>
               </motion.form>
             ) : (
-              <motion.div 
+              <motion.div
                 key="magic-link-section"
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -559,9 +555,9 @@ export default function Login() {
                     <p className="text-[11px] text-slate-400 leading-relaxed">
                       We have sent a secure, passwordless sign-in link to your library email. Click the link inside your inbox to authorize and access your account! Note: If you do not receive the email within 5 minutes, please check your spam folder.
                     </p>
-                    <button 
-                      type="button" 
-                      onClick={() => setLinkSent(false)} 
+                    <button
+                      type="button"
+                      onClick={() => setLinkSent(false)}
                       className="text-[9px] text-primary-accent hover:underline font-black uppercase tracking-widest mt-2 block mx-auto"
                     >
                       Change Email Address
@@ -582,15 +578,15 @@ export default function Login() {
 
           {/* Social Sign In */}
           <div className="grid grid-cols-3 gap-6">
-            <button 
+            <button
               onClick={handleGoogleSignIn}
               className="flex items-center justify-center py-4 bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all group shadow-inner"
             >
               <svg className="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
-                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4F46E5"/>
-                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#4F46E5" opacity="0.8"/>
-                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#4F46E5" opacity="0.6"/>
-                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 12 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#4F46E5" opacity="0.4"/>
+                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4F46E5" />
+                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#4F46E5" opacity="0.8" />
+                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#4F46E5" opacity="0.6" />
+                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 12 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#4F46E5" opacity="0.4" />
               </svg>
             </button>
             <button className="flex items-center justify-center py-4 bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all group shadow-inner">
@@ -600,7 +596,7 @@ export default function Login() {
             </button>
             <button className="flex items-center justify-center py-4 bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all group shadow-inner">
               <svg className="w-5 h-5 group-hover:scale-110 transition-transform fill-slate-400 group-hover:fill-secondary-accent" viewBox="0 0 24 24">
-                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
               </svg>
             </button>
           </div>
@@ -619,13 +615,13 @@ export default function Login() {
         <div className="absolute inset-0 z-0">
           <div className="absolute -top-[20%] -left-[20%] w-[60%] h-[60%] rounded-full bg-primary-accent/10 blur-[120px] animate-pulse"></div>
           <div className="absolute top-[50%] -right-[20%] w-[60%] h-[60%] rounded-full bg-secondary-accent/5 blur-[120px]"></div>
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full opacity-[0.05]" style={{backgroundImage: 'radial-gradient(#4f46e5 1px, transparent 1px)', backgroundSize: '60px 60px'}}></div>
-          
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(#4f46e5 1px, transparent 1px)', backgroundSize: '60px 60px' }}></div>
+
           {/* Technical Grid Overlay */}
           <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "linear-gradient(#4f46e5 1px, transparent 1px), linear-gradient(90deg, #4f46e5 1px, transparent 1px)", backgroundSize: "100px 100px" }}></div>
         </div>
 
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 1.2, ease: "easeOut" }}
@@ -633,9 +629,9 @@ export default function Login() {
         >
           <div className="relative group Perspective-1000">
             <div className="absolute inset-0 bg-primary-accent/20 blur-3xl rounded-full animate-pulse group-hover:bg-primary-accent/40 transition-colors"></div>
-            <img 
-              src={heroImage} 
-              alt="System Illustration" 
+            <img
+              src={heroImage}
+              alt="System Illustration"
               className="w-full h-auto drop-shadow-[0_35px_35px_rgba(79,70,229,0.25)] transition-transform duration-1000 group-hover:rotate-y-6 relative z-10"
             />
             {/* Floating Elements */}
@@ -644,9 +640,9 @@ export default function Login() {
             </div>
             <div className="absolute -bottom-10 -left-10 w-24 h-24 glass-panel rounded-2xl animate-pulse transition-all [animation-duration:6s] border-white/20"></div>
           </div>
-          
+
           <div className="mt-20 space-y-6">
-            <h2 className="text-5xl font-black text-white tracking-tighter uppercase leading-none">Integrated Library<br/><span className="text-primary-accent">Luminia Pro</span></h2>
+            <h2 className="text-5xl font-black text-white tracking-tighter uppercase leading-none">Integrated Library<br /><span className="text-primary-accent">Luminia Pro</span></h2>
             <p className="text-slate-500 font-bold uppercase tracking-[0.2em] text-xs leading-relaxed max-w-sm mx-auto">
               Enhance your reading experience with our advanced library catalog.
             </p>
