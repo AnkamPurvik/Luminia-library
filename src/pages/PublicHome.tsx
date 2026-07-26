@@ -36,18 +36,94 @@ export default function PublicHome() {
 
       {/* ─── Hero Section ─── */}
       <section className="relative min-h-screen flex items-center justify-center px-6 overflow-hidden">
-        {/* Background effects */}
-        <div className="absolute inset-0 -z-10">
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary-accent/8 rounded-full blur-[150px] animate-pulse"></div>
-          <div className="absolute bottom-1/4 left-1/4 w-[400px] h-[400px] bg-secondary-accent/5 rounded-full blur-[100px]"></div>
-          <div className="absolute top-1/3 right-1/4 w-[300px] h-[300px] bg-primary-accent/5 rounded-full blur-[80px]"></div>
+
+        {/* ═══ LAYER 1: Ambient Gradient Blobs (slow-drifting) ═══ */}
+        <div className="absolute inset-0 -z-10 overflow-hidden">
+          {/* Top-left indigo blob */}
+          <div
+            className="landing-blob absolute -top-[15%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-[0.18]"
+            style={{
+              background: 'radial-gradient(circle, var(--primary-accent) 0%, transparent 70%)',
+              filter: 'blur(140px)',
+              animation: 'blob-drift-1 28s ease-in-out infinite',
+            }}
+          />
+          {/* Bottom-right purple blob */}
+          <div
+            className="landing-blob absolute -bottom-[20%] -right-[15%] w-[600px] h-[600px] rounded-full opacity-[0.15]"
+            style={{
+              background: 'radial-gradient(circle, #7c3aed 0%, transparent 70%)',
+              filter: 'blur(140px)',
+              animation: 'blob-drift-2 34s ease-in-out infinite',
+            }}
+          />
+          {/* Center-right deep-blue accent blob */}
+          <div
+            className="landing-blob absolute top-[30%] right-[10%] w-[400px] h-[400px] rounded-full opacity-[0.12]"
+            style={{
+              background: 'radial-gradient(circle, #3730a3 0%, transparent 70%)',
+              filter: 'blur(120px)',
+              animation: 'blob-drift-3 40s ease-in-out infinite',
+            }}
+          />
         </div>
 
-        {/* Grid pattern overlay */}
-        <div className="absolute inset-0 -z-10 opacity-[0.03]" style={{
-          backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
-          backgroundSize: '60px 60px'
-        }}></div>
+        {/* ═══ LAYER 2: Dot-Grid Pattern with Radial Vignette Mask ═══ */}
+        <div
+          className="absolute inset-0 -z-10"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(79, 70, 229, 0.3) 1px, transparent 1px)',
+            backgroundSize: '40px 40px',
+            opacity: 0.045,
+            maskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, black 30%, transparent 80%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, black 30%, transparent 80%)',
+          }}
+        />
+
+        {/* ═══ LAYER 3: Floating Book-Motif Particles ═══ */}
+        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
+          {Array.from({ length: 10 }).map((_, i) => {
+            const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧'];
+            const sizes = [10, 12, 14, 16, 11, 13, 9, 15, 10, 12];
+            const lefts = [5, 15, 25, 38, 50, 62, 72, 82, 90, 45];
+            const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16];
+            const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29];
+            return (
+              <span
+                key={i}
+                className="landing-particle absolute text-white/[0.06]"
+                style={{
+                  left: `${lefts[i]}%`,
+                  bottom: '-5%',
+                  fontSize: `${sizes[i]}px`,
+                  animation: `float-up ${durations[i]}s linear infinite`,
+                  animationDelay: `${delays[i]}s`,
+                }}
+              >
+                {icons[i]}
+              </span>
+            );
+          })}
+        </div>
+
+        {/* ═══ LAYER 4: Film Grain Noise Overlay ═══ */}
+        <div
+          className="landing-grain absolute inset-0 -z-10 pointer-events-none opacity-[0.03]"
+          style={{
+            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
+            backgroundRepeat: 'repeat',
+            backgroundSize: '200px 200px',
+            animation: 'grain-shift 0.5s steps(6) infinite',
+          }}
+        />
+
+        {/* ═══ LAYER 5: Headline Spotlight / Vignette ═══ */}
+        <div
+          className="absolute inset-0 -z-10 pointer-events-none"
+          style={{
+            background: 'radial-gradient(ellipse 50% 40% at 50% 45%, rgba(79, 70, 229, 0.08) 0%, transparent 70%)',
+          }}
+        />
 
         <div className="max-w-5xl mx-auto text-center">
           <motion.div
