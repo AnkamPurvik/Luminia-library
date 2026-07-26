@@ -162,10 +162,6 @@ export default function Login() {
     setLoading(true);
 
     try {
-      if (auth.currentUser) {
-        await auth.signOut();
-      }
-
       if (isLogin) {
         await signInWithEmailAndPassword(auth, cleanEmail, password);
         toast.success('Welcome back!');
@@ -274,9 +270,6 @@ export default function Login() {
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
-      if (auth.currentUser) {
-        await auth.signOut();
-      }
       try {
         await signInWithPopup(auth, provider);
         toast.success('Signed in with Google!');

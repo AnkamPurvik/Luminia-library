@@ -146,18 +146,9 @@ export default function App() {
   useEffect(() => {
     cleanAuthUrlParams();
 
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
-        try {
-          // Verify backend token freshness
-          await currentUser.getIdToken(true);
-          setUser(currentUser);
-        } catch (tokenErr) {
-          console.error("Backend session token invalid/expired:", tokenErr);
-          await auth.signOut();
-          setUser(null);
-          setProfile(null);
-        }
+        setUser(currentUser);
       } else {
         setUser(null);
         setProfile(null);
