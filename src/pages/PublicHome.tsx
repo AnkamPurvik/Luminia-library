@@ -38,45 +38,42 @@ export default function PublicHome() {
       <section className="relative min-h-screen flex items-center justify-center px-6 overflow-hidden">
 
         {/* ═══ LAYER 1: Ambient Gradient Blobs (slow-drifting) ═══ */}
-        <div className="absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
           {/* Top-left indigo blob */}
           <div
-            className="landing-blob absolute -top-[15%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-[0.18]"
+            className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[800px] h-[800px] rounded-full opacity-35"
             style={{
-              background: 'radial-gradient(circle, var(--primary-accent) 0%, transparent 70%)',
-              filter: 'blur(140px)',
-              animation: 'blob-drift-1 28s ease-in-out infinite',
+              background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.4) 40%, transparent 70%)',
+              filter: 'blur(110px)',
             }}
           />
           {/* Bottom-right purple blob */}
           <div
-            className="landing-blob absolute -bottom-[20%] -right-[15%] w-[600px] h-[600px] rounded-full opacity-[0.15]"
+            className="landing-blob landing-blob-2 absolute -bottom-[15%] -right-[10%] w-[750px] h-[750px] rounded-full opacity-30"
             style={{
-              background: 'radial-gradient(circle, #7c3aed 0%, transparent 70%)',
-              filter: 'blur(140px)',
-              animation: 'blob-drift-2 34s ease-in-out infinite',
+              background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.35) 40%, transparent 70%)',
+              filter: 'blur(120px)',
             }}
           />
-          {/* Center-right deep-blue accent blob */}
+          {/* Center-right cyan/blue accent blob */}
           <div
-            className="landing-blob absolute top-[30%] right-[10%] w-[400px] h-[400px] rounded-full opacity-[0.12]"
+            className="landing-blob landing-blob-3 absolute top-[35%] right-[15%] w-[500px] h-[500px] rounded-full opacity-25"
             style={{
-              background: 'radial-gradient(circle, #3730a3 0%, transparent 70%)',
-              filter: 'blur(120px)',
-              animation: 'blob-drift-3 40s ease-in-out infinite',
+              background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.3) 40%, transparent 70%)',
+              filter: 'blur(100px)',
             }}
           />
         </div>
 
         {/* ═══ LAYER 2: Dot-Grid Pattern with Radial Vignette Mask ═══ */}
         <div
-          className="absolute inset-0 -z-10"
+          className="absolute inset-0 -z-10 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(rgba(79, 70, 229, 0.3) 1px, transparent 1px)',
-            backgroundSize: '40px 40px',
-            opacity: 0.045,
-            maskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, black 30%, transparent 80%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 70% 60% at 50% 45%, black 30%, transparent 80%)',
+            backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.5) 1.5px, transparent 1.5px)',
+            backgroundSize: '36px 36px',
+            opacity: 0.18,
+            maskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
           }}
         />
 
@@ -84,14 +81,14 @@ export default function PublicHome() {
         <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
           {Array.from({ length: 10 }).map((_, i) => {
             const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧'];
-            const sizes = [10, 12, 14, 16, 11, 13, 9, 15, 10, 12];
-            const lefts = [5, 15, 25, 38, 50, 62, 72, 82, 90, 45];
+            const sizes = [12, 14, 16, 18, 12, 14, 10, 16, 12, 14];
+            const lefts = [6, 18, 28, 40, 52, 64, 76, 84, 92, 48];
             const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16];
             const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29];
             return (
               <span
                 key={i}
-                className="landing-particle absolute text-white/[0.06]"
+                className="landing-particle absolute text-primary-accent/30 font-bold"
                 style={{
                   left: `${lefts[i]}%`,
                   bottom: '-5%',
@@ -108,12 +105,11 @@ export default function PublicHome() {
 
         {/* ═══ LAYER 4: Film Grain Noise Overlay ═══ */}
         <div
-          className="landing-grain absolute inset-0 -z-10 pointer-events-none opacity-[0.03]"
+          className="landing-grain landing-grain-shift absolute inset-0 -z-10 pointer-events-none opacity-[0.05]"
           style={{
             backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
             backgroundRepeat: 'repeat',
             backgroundSize: '200px 200px',
-            animation: 'grain-shift 0.5s steps(6) infinite',
           }}
         />
 
@@ -121,7 +117,7 @@ export default function PublicHome() {
         <div
           className="absolute inset-0 -z-10 pointer-events-none"
           style={{
-            background: 'radial-gradient(ellipse 50% 40% at 50% 45%, rgba(79, 70, 229, 0.08) 0%, transparent 70%)',
+            background: 'radial-gradient(ellipse 60% 50% at 50% 45%, rgba(79, 70, 229, 0.22) 0%, rgba(139, 92, 246, 0.1) 45%, transparent 75%)',
           }}
         />
 
