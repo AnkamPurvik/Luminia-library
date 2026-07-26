@@ -53,6 +53,8 @@ export default function Login() {
         return 'Too many failed attempts. Account temporarily locked for security. Please try again later.';
       case 'auth/popup-closed-by-user':
         return 'Google sign-in popup was closed before completing authentication.';
+      case 'auth/popup-blocked':
+        return 'Google sign-in popup was blocked by your browser settings. Redirecting to Google sign-in page...';
       case 'auth/network-request-failed':
         return 'Network connection error. Please check your internet connection.';
       default:
@@ -272,7 +274,19 @@ export default function Login() {
       await signInWithPopup(auth, provider);
       toast.success('Signed in with Google!');
     } catch (err: any) {
-      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+      if (err?.code === 'auth/popup-blocked') {
+        const msg = getAuthErrorMessage('auth/popup-blocked', 'Popup blocked by browser');
+        setAuthError(msg);
+        toast.error(msg);
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectErr: any) {
+          const rMsg = getAuthErrorMessage(redirectErr.code, redirectErr.message);
+          setAuthError(rMsg);
+          toast.error(rMsg);
+        }
+      } else if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
         console.error('Google Sign-In Error:', err);
         const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
         setAuthError(customMsg);
