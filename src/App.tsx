@@ -61,8 +61,8 @@ function AppContent({
         </div>
       }>
         <Routes>
-          <Route path="/" element={user ? <Navigate to="/" replace /> : <PublicHome />} />
-          <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+          <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <PublicHome />} />
+          <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

@@ -172,7 +172,6 @@ export default function Login() {
         });
         toast.success('Reader account created successfully!');
       }
-      navigate(fromPath, { replace: true });
     } catch (err: any) {
       console.error('Standard Auth Error:', err);
       const customMsg = getAuthErrorMessage(err.code, err.message);
@@ -270,34 +269,16 @@ export default function Login() {
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
-      try {
-        await signInWithPopup(auth, provider);
-        toast.success('Signed in with Google!');
-        cleanAuthUrlParams();
-        navigate(fromPath, { replace: true });
-      } catch (popupErr: any) {
-        console.warn('Popup sign-in failed/blocked, triggering redirect sign-in fallback:', popupErr);
-        if (
-          popupErr.code === 'auth/popup-blocked' ||
-          popupErr.code === 'auth/popup-closed-by-user' ||
-          popupErr.code === 'auth/cancelled-popup-request' ||
-          popupErr.code === 'auth/internal-error' ||
-          popupErr.code === 'auth/operation-not-allowed' ||
-          (popupErr.message && (popupErr.message.includes('popup') || popupErr.message.includes('COOP')))
-        ) {
-          // Fallback to redirect mode for popup-blocked / cross-origin restricted browser environments
-          await signInWithRedirect(auth, provider);
-          return;
-        }
-        throw popupErr;
-      }
+      await signInWithPopup(auth, provider);
+      toast.success('Signed in with Google!');
     } catch (err: any) {
-      console.error('Google Sign-In Error:', err);
-      const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
-      setAuthError(customMsg);
-      toast.error(customMsg);
+      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+        console.error('Google Sign-In Error:', err);
+        const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
+        setAuthError(customMsg);
+        toast.error(customMsg);
+      }
     } finally {
-      cleanAuthUrlParams();
       setLoading(false);
     }
   };
