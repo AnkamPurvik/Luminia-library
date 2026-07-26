@@ -35,60 +35,60 @@ export default function PublicHome() {
       </nav>
 
       {/* ─── Hero Section ─── */}
-      <section className="relative min-h-screen flex items-center justify-center px-6 overflow-hidden">
+      <section className="relative z-0 min-h-screen flex items-center justify-center px-6 overflow-hidden">
 
         {/* ═══ LAYER 1: Ambient Gradient Blobs (slow-drifting) ═══ */}
-        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
+        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
           {/* Top-left indigo blob */}
           <div
-            className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[800px] h-[800px] rounded-full opacity-35"
+            className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[800px] h-[800px] rounded-full opacity-45"
             style={{
-              background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.4) 40%, transparent 70%)',
-              filter: 'blur(110px)',
+              background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.45) 45%, transparent 70%)',
+              filter: 'blur(100px)',
             }}
           />
           {/* Bottom-right purple blob */}
           <div
-            className="landing-blob landing-blob-2 absolute -bottom-[15%] -right-[10%] w-[750px] h-[750px] rounded-full opacity-30"
+            className="landing-blob landing-blob-2 absolute -bottom-[15%] -right-[10%] w-[750px] h-[750px] rounded-full opacity-40"
             style={{
-              background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.35) 40%, transparent 70%)',
-              filter: 'blur(120px)',
+              background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.4) 45%, transparent 70%)',
+              filter: 'blur(110px)',
             }}
           />
           {/* Center-right cyan/blue accent blob */}
           <div
-            className="landing-blob landing-blob-3 absolute top-[35%] right-[15%] w-[500px] h-[500px] rounded-full opacity-25"
+            className="landing-blob landing-blob-3 absolute top-[35%] right-[15%] w-[550px] h-[550px] rounded-full opacity-35"
             style={{
-              background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.3) 40%, transparent 70%)',
-              filter: 'blur(100px)',
+              background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.35) 45%, transparent 70%)',
+              filter: 'blur(90px)',
             }}
           />
         </div>
 
         {/* ═══ LAYER 2: Dot-Grid Pattern with Radial Vignette Mask ═══ */}
         <div
-          className="absolute inset-0 -z-10 pointer-events-none"
+          className="absolute inset-0 z-0 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.5) 1.5px, transparent 1.5px)',
+            backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.6) 1.5px, transparent 1.5px)',
             backgroundSize: '36px 36px',
-            opacity: 0.18,
+            opacity: 0.25,
             maskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
             WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
           }}
         />
 
         {/* ═══ LAYER 3: Floating Book-Motif Particles ═══ */}
-        <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
-          {Array.from({ length: 10 }).map((_, i) => {
-            const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧'];
-            const sizes = [12, 14, 16, 18, 12, 14, 10, 16, 12, 14];
-            const lefts = [6, 18, 28, 40, 52, 64, 76, 84, 92, 48];
-            const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16];
-            const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29];
+        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+          {Array.from({ length: 12 }).map((_, i) => {
+            const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧', '📚', '📖'];
+            const sizes = [14, 16, 18, 20, 14, 16, 12, 18, 14, 16, 18, 14];
+            const lefts = [5, 15, 25, 38, 48, 60, 72, 82, 92, 42, 88, 12];
+            const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16, 4, 9];
+            const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29, 23, 31];
             return (
               <span
                 key={i}
-                className="landing-particle absolute text-primary-accent/30 font-bold"
+                className="landing-particle absolute text-primary-accent/40 font-bold"
                 style={{
                   left: `${lefts[i]}%`,
                   bottom: '-5%',
@@ -105,7 +105,7 @@ export default function PublicHome() {
 
         {/* ═══ LAYER 4: Film Grain Noise Overlay ═══ */}
         <div
-          className="landing-grain landing-grain-shift absolute inset-0 -z-10 pointer-events-none opacity-[0.05]"
+          className="landing-grain landing-grain-shift absolute inset-0 z-0 pointer-events-none opacity-[0.07]"
           style={{
             backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
             backgroundRepeat: 'repeat',
@@ -115,13 +115,13 @@ export default function PublicHome() {
 
         {/* ═══ LAYER 5: Headline Spotlight / Vignette ═══ */}
         <div
-          className="absolute inset-0 -z-10 pointer-events-none"
+          className="absolute inset-0 z-0 pointer-events-none"
           style={{
-            background: 'radial-gradient(ellipse 60% 50% at 50% 45%, rgba(79, 70, 229, 0.22) 0%, rgba(139, 92, 246, 0.1) 45%, transparent 75%)',
+            background: 'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(79, 70, 229, 0.3) 0%, rgba(139, 92, 246, 0.15) 45%, transparent 75%)',
           }}
         />
 
-        <div className="max-w-5xl mx-auto text-center">
+        <div className="relative z-10 max-w-5xl mx-auto text-center">
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
