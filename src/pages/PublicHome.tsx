@@ -6,8 +6,88 @@ export default function PublicHome() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-x-hidden">
+    <div className="relative z-0 min-h-screen bg-bg-dark text-slate-100 font-sans antialiased selection:bg-primary-accent/30 overflow-x-hidden">
       
+      {/* ═══════════════════════════════════════════════════
+         PAGE-WIDE FIXED AMBIENT BACKGROUND LAYERS
+         ═══════════════════════════════════════════════════ */}
+
+      {/* ═══ LAYER 1: Drifting Ambient Blobs (Page-wide) ═══ */}
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        {/* Top-left indigo blob */}
+        <div
+          className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[900px] h-[900px] rounded-full opacity-40"
+          style={{
+            background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.45) 45%, transparent 70%)',
+            filter: 'blur(110px)',
+          }}
+        />
+        {/* Bottom-right purple blob */}
+        <div
+          className="landing-blob landing-blob-2 absolute top-[40%] -right-[15%] w-[850px] h-[850px] rounded-full opacity-35"
+          style={{
+            background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.4) 45%, transparent 70%)',
+            filter: 'blur(120px)',
+          }}
+        />
+        {/* Mid-page cyan/blue accent blob */}
+        <div
+          className="landing-blob landing-blob-3 absolute top-[70%] -left-[10%] w-[700px] h-[700px] rounded-full opacity-30"
+          style={{
+            background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.35) 45%, transparent 70%)',
+            filter: 'blur(100px)',
+          }}
+        />
+      </div>
+
+      {/* ═══ LAYER 2: Page-wide Dot-Grid Pattern with Mask ═══ */}
+      <div
+        className="fixed inset-0 z-0 pointer-events-none"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.5) 1.5px, transparent 1.5px)',
+          backgroundSize: '36px 36px',
+          opacity: 0.22,
+          maskImage: 'radial-gradient(ellipse 90% 90% at 50% 50%, black 50%, transparent 95%)',
+          WebkitMaskImage: 'radial-gradient(ellipse 90% 90% at 50% 50%, black 50%, transparent 95%)',
+        }}
+      />
+
+      {/* ═══ LAYER 3: Page-wide Floating Particles ═══ */}
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        {Array.from({ length: 15 }).map((_, i) => {
+          const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧', '📚', '📖', '🔖', '✦', '◇'];
+          const sizes = [14, 16, 18, 20, 14, 16, 12, 18, 14, 16, 18, 14, 16, 12, 15];
+          const lefts = [4, 12, 22, 34, 45, 56, 68, 78, 88, 95, 28, 62, 82, 18, 50];
+          const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16, 4, 9, 13, 1, 6];
+          const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29, 23, 31, 26, 21, 27];
+          return (
+            <span
+              key={i}
+              className="landing-particle absolute text-primary-accent/35 font-bold"
+              style={{
+                left: `${lefts[i]}%`,
+                bottom: '-5%',
+                fontSize: `${sizes[i]}px`,
+                animation: `float-up ${durations[i]}s linear infinite`,
+                animationDelay: `${delays[i]}s`,
+              }}
+            >
+              {icons[i]}
+            </span>
+          );
+        })}
+      </div>
+
+      {/* ═══ LAYER 4: Page-wide Film Grain Overlay ═══ */}
+      <div
+        className="landing-grain landing-grain-shift fixed inset-0 z-0 pointer-events-none opacity-[0.06]"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '200px 200px',
+        }}
+      />
+
       {/* ─── Floating Nav ─── */}
       <nav className="fixed top-0 left-0 right-0 z-50 px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -35,89 +115,13 @@ export default function PublicHome() {
       </nav>
 
       {/* ─── Hero Section ─── */}
-      <section className="relative z-0 min-h-screen flex items-center justify-center px-6 overflow-hidden">
-
-        {/* ═══ LAYER 1: Ambient Gradient Blobs (slow-drifting) ═══ */}
-        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-          {/* Top-left indigo blob */}
-          <div
-            className="landing-blob landing-blob-1 absolute -top-[10%] -left-[10%] w-[800px] h-[800px] rounded-full opacity-45"
-            style={{
-              background: 'radial-gradient(circle, #4F46E5 0%, rgba(79, 70, 229, 0.45) 45%, transparent 70%)',
-              filter: 'blur(100px)',
-            }}
-          />
-          {/* Bottom-right purple blob */}
-          <div
-            className="landing-blob landing-blob-2 absolute -bottom-[15%] -right-[10%] w-[750px] h-[750px] rounded-full opacity-40"
-            style={{
-              background: 'radial-gradient(circle, #8B5CF6 0%, rgba(139, 92, 246, 0.4) 45%, transparent 70%)',
-              filter: 'blur(110px)',
-            }}
-          />
-          {/* Center-right cyan/blue accent blob */}
-          <div
-            className="landing-blob landing-blob-3 absolute top-[35%] right-[15%] w-[550px] h-[550px] rounded-full opacity-35"
-            style={{
-              background: 'radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0.35) 45%, transparent 70%)',
-              filter: 'blur(90px)',
-            }}
-          />
-        </div>
-
-        {/* ═══ LAYER 2: Dot-Grid Pattern with Radial Vignette Mask ═══ */}
-        <div
-          className="absolute inset-0 z-0 pointer-events-none"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(129, 140, 248, 0.6) 1.5px, transparent 1.5px)',
-            backgroundSize: '36px 36px',
-            opacity: 0.25,
-            maskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 50% 45%, black 40%, transparent 90%)',
-          }}
-        />
-
-        {/* ═══ LAYER 3: Floating Book-Motif Particles ═══ */}
-        <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-          {Array.from({ length: 12 }).map((_, i) => {
-            const icons = ['📖', '📚', '🔖', '📄', '✦', '◇', '○', '▫', '◆', '✧', '📚', '📖'];
-            const sizes = [14, 16, 18, 20, 14, 16, 12, 18, 14, 16, 18, 14];
-            const lefts = [5, 15, 25, 38, 48, 60, 72, 82, 92, 42, 88, 12];
-            const delays = [0, 3, 7, 11, 2, 8, 14, 5, 10, 16, 4, 9];
-            const durations = [22, 28, 24, 30, 26, 32, 20, 27, 25, 29, 23, 31];
-            return (
-              <span
-                key={i}
-                className="landing-particle absolute text-primary-accent/40 font-bold"
-                style={{
-                  left: `${lefts[i]}%`,
-                  bottom: '-5%',
-                  fontSize: `${sizes[i]}px`,
-                  animation: `float-up ${durations[i]}s linear infinite`,
-                  animationDelay: `${delays[i]}s`,
-                }}
-              >
-                {icons[i]}
-              </span>
-            );
-          })}
-        </div>
-
-        {/* ═══ LAYER 4: Film Grain Noise Overlay ═══ */}
-        <div
-          className="landing-grain landing-grain-shift absolute inset-0 z-0 pointer-events-none opacity-[0.07]"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")`,
-            backgroundRepeat: 'repeat',
-            backgroundSize: '200px 200px',
-          }}
-        />
+      <section className="relative z-10 min-h-screen flex items-center justify-center px-6 overflow-hidden">
 
         {/* ═══ LAYER 5: Headline Spotlight / Vignette ═══ */}
         <div
           className="absolute inset-0 z-0 pointer-events-none"
           style={{
-            background: 'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(79, 70, 229, 0.3) 0%, rgba(139, 92, 246, 0.15) 45%, transparent 75%)',
+            background: 'radial-gradient(ellipse 65% 55% at 50% 45%, rgba(79, 70, 229, 0.35) 0%, rgba(139, 92, 246, 0.15) 45%, transparent 75%)',
           }}
         />
 
