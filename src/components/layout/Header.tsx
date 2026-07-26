@@ -1,17 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { User as FirebaseUser } from 'firebase/auth';
 import { Search, Clock, Sparkles, ShieldCheck } from 'lucide-react';
 import { UserProfile } from '../../types';
 
 import NotificationBell from '../NotificationBell';
 
 interface HeaderProps {
+  user?: FirebaseUser | null;
   profile: UserProfile | null;
   searchQuery: string;
   onSearchChange: (val: string) => void;
 }
 
-export function Header({ profile, searchQuery, onSearchChange }: HeaderProps) {
+export function Header({ user, profile, searchQuery, onSearchChange }: HeaderProps) {
   const [time, setTime] = useState(new Date());
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const navigate = useNavigate();
@@ -33,6 +35,9 @@ export function Header({ profile, searchQuery, onSearchChange }: HeaderProps) {
     const timer = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Member';
+  const displayAvatar = profile?.photoURL || user?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=4F46E5&color=fff`;
 
   return (
     <header className="h-16 md:h-24 bg-bg-dark/50 backdrop-blur-3xl border-b border-white/5 flex items-center justify-between px-4 md:px-10 sticky top-0 z-40 transition-all min-w-0 gap-4">
@@ -63,29 +68,29 @@ export function Header({ profile, searchQuery, onSearchChange }: HeaderProps) {
           </span>
         </div>
 
-        {profile && <div className="hidden md:block h-8 w-px bg-white/10 shrink-0" />}
+        {(profile || user) && <div className="hidden md:block h-8 w-px bg-white/10 shrink-0" />}
 
         {/* User Status */}
-        {profile ? (
+        {profile || user ? (
           <div className="flex items-center gap-3 md:gap-6 min-w-0">
             <NotificationBell />
             <div className="text-right hidden md:block min-w-0">
               <div className="flex items-center justify-end gap-2 min-w-0">
-                <span className="text-sm font-black text-white tracking-tight uppercase truncate max-w-[160px]">{profile.name}</span>
-                {profile.isPro && <Sparkles size={14} className="text-amber-400 fill-amber-400 animate-pulse shrink-0" />}
+                <span className="text-sm font-black text-white tracking-tight uppercase truncate max-w-[160px]">{displayName}</span>
+                {profile?.isPro && <Sparkles size={14} className="text-amber-400 fill-amber-400 animate-pulse shrink-0" />}
               </div>
               <div className="flex items-center justify-end gap-1.5 mt-0.5">
-                {profile.role === 'admin' && <ShieldCheck size={10} className="text-secondary-accent shrink-0" />}
-                <span className={`text-[9px] font-black uppercase tracking-[0.2em] whitespace-nowrap ${profile.role === 'admin' ? 'text-secondary-accent' : 'text-slate-500'}`}>
-                  {profile.role === 'admin' ? 'Library Administrator' : 'Archive Member'}
+                {profile?.role === 'admin' && <ShieldCheck size={10} className="text-secondary-accent shrink-0" />}
+                <span className={`text-[9px] font-black uppercase tracking-[0.2em] whitespace-nowrap ${profile?.role === 'admin' ? 'text-secondary-accent' : 'text-slate-500'}`}>
+                  {profile?.role === 'admin' ? 'Library Administrator' : 'Archive Member'}
                 </span>
               </div>
             </div>
             <div className={`h-10 w-10 md:h-12 md:w-12 rounded-xl md:rounded-2xl border flex items-center justify-center overflow-hidden shadow-2xl transition-all shrink-0 ${
-              profile.isPro ? 'bg-amber-400/10 border-amber-400/50 ring-4 ring-amber-400/10' : 'bg-white/5 border-white/10'
+              profile?.isPro ? 'bg-amber-400/10 border-amber-400/50 ring-4 ring-amber-400/10' : 'bg-white/5 border-white/10'
             }`}>
               <img 
-                src={profile.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=4F46E5&color=fff`} 
+                src={displayAvatar} 
                 alt="" 
                 className="h-full w-full object-cover" 
               />

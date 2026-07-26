@@ -1,14 +1,16 @@
 import { useNavigate, useLocation } from 'react-router-dom';
+import { User as FirebaseUser } from 'firebase/auth';
 import { motion, AnimatePresence } from 'motion/react';
 import { Home, BookOpen, Library, MessageCircle, Shield } from 'lucide-react';
 import { UserProfile } from '../../types';
 
 interface MobileNavProps {
+  user?: FirebaseUser | null;
   profile: UserProfile | null;
   isAdmin: boolean;
 }
 
-export function MobileNav({ profile, isAdmin }: MobileNavProps) {
+export function MobileNav({ user, profile, isAdmin }: MobileNavProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -16,7 +18,7 @@ export function MobileNav({ profile, isAdmin }: MobileNavProps) {
   const navItems = [
     { label: 'Home', icon: Home, path: '/' },
     { label: 'Catalog', icon: Library, path: '/catalog' },
-    ...(profile
+    ...(profile || user
       ? [
           { label: 'My Books', icon: BookOpen, path: '/dashboard' },
           isAdmin

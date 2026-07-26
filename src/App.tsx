@@ -76,11 +76,11 @@ function AppContent({
       
       {/* Desktop Sidebar — hidden on mobile */}
       <div className="hidden md:block">
-        <Sidebar profile={profile} isAdmin={isAdmin} />
+        <Sidebar user={user} profile={profile} isAdmin={isAdmin} />
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header profile={profile} searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+        <Header user={user} profile={profile} searchQuery={searchQuery} onSearchChange={setSearchQuery} />
         
         {/* Extra bottom padding on mobile for bottom nav */}
         <main className="flex-1 overflow-y-auto custom-scrollbar relative pb-20 md:pb-0">
@@ -129,7 +129,7 @@ function AppContent({
       </div>
 
       {/* Mobile Bottom Nav */}
-      <MobileNav profile={profile} isAdmin={isAdmin} />
+      <MobileNav user={user} profile={profile} isAdmin={isAdmin} />
 
       {/* Floating Chat Widget */}
       <ChatWidget />
@@ -147,8 +147,10 @@ export default function App() {
     cleanAuthUrlParams();
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      console.log('[Auth Flow] App auth state changed:', currentUser ? `Logged in (${currentUser.uid})` : 'Logged out');
       if (currentUser) {
         setUser(currentUser);
+        console.log('[Auth Flow] App user state updated');
       } else {
         setUser(null);
         setProfile(null);
@@ -167,11 +169,13 @@ export default function App() {
       return;
     }
 
+    console.log('[Auth Flow] Profile sync initiating for user:', user.uid);
     const profileRef = doc(db, 'users', user.uid);
     const profileUnsub = onSnapshot(profileRef, async (snap) => {
       if (snap.exists()) {
         const userProfile = snap.data() as UserProfile;
         setProfile(userProfile);
+        console.log('[Auth Flow] Profile state updated:', userProfile.name);
         if (userProfile.role === 'admin') {
           purgeOldActivityLogs();
         }
@@ -179,7 +183,7 @@ export default function App() {
         // Create initial profile if missing
         const newProfile: UserProfile = {
           id: user.uid,
-          name: user.displayName || 'Anonymous Member',
+          name: user.displayName || user.email?.split('@')[0] || 'Anonymous Member',
           email: user.email || '',
           role: user.email === 'purvik.ankam@gmail.com' ? 'admin' : 'member',
           membershipStatus: 'active',
@@ -188,13 +192,14 @@ export default function App() {
         };
         await setDoc(profileRef, newProfile);
         setProfile(newProfile);
+        console.log('[Auth Flow] Created & set initial user profile:', newProfile.name);
         if (newProfile.role === 'admin') {
           purgeOldActivityLogs();
         }
       }
       setIsLoading(false);
     }, (err) => {
-      console.error("Profile sync error:", err);
+      console.error("[Auth Flow] Profile sync error:", err);
       setIsLoading(false);
     });
 

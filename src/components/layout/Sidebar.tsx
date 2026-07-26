@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { User as FirebaseUser } from 'firebase/auth';
 import { 
   Library, LayoutDashboard, Shield, 
   History, Settings, LogOut, Search,
@@ -10,11 +11,12 @@ import { UserProfile } from '../../types';
 import toast from 'react-hot-toast';
 
 interface SidebarProps {
+  user?: FirebaseUser | null;
   profile: UserProfile | null;
   isAdmin: boolean;
 }
 
-export function Sidebar({ profile, isAdmin }: SidebarProps) {
+export function Sidebar({ user, profile, isAdmin }: SidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -50,9 +52,12 @@ export function Sidebar({ profile, isAdmin }: SidebarProps) {
 
   const filteredItems = navItems.filter(item => {
     if (item.adminRequired && !isAdmin) return false;
-    if (item.authRequired && !profile) return false;
+    if (item.authRequired && !user && !profile) return false;
     return true;
   });
+
+  const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Member';
+  const displayAvatar = profile?.photoURL || user?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=4F46E5&color=fff`;
 
   return (
     <aside className={`bg-slate-900/50 border-r border-white/5 flex flex-col shadow-2xl relative overflow-hidden backdrop-blur-3xl shrink-0 h-screen sticky top-0 transition-all duration-300 ease-in-out ${
@@ -114,14 +119,14 @@ export function Sidebar({ profile, isAdmin }: SidebarProps) {
 
       {/* Footer: User Profile & Sign Out */}
       <div className="mt-auto z-10 flex flex-col gap-3">
-        {profile && (
+        {(profile || user) && (
           <div className={`glass-panel border-white/5 rounded-3xl group hover:border-white/10 transition-all shadow-xl ${
             isCollapsed ? 'p-2 flex justify-center' : 'p-4 flex items-center justify-between'
           }`}>
             <div className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-3.5'}`}>
-              <div className="w-10 h-10 rounded-2xl overflow-hidden border border-white/10 shadow-inner shrink-0" title={profile.name}>
+              <div className="w-10 h-10 rounded-2xl overflow-hidden border border-white/10 shadow-inner shrink-0" title={displayName}>
                 <img 
-                  src={profile.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile.name)}&background=4F46E5&color=fff`}
+                  src={displayAvatar}
                   alt="Profile" 
                   className="w-full h-full object-cover"
                 />
@@ -129,16 +134,16 @@ export function Sidebar({ profile, isAdmin }: SidebarProps) {
               {!isCollapsed && (
                 <div className="min-w-0">
                   <p className="text-[10px] font-black text-primary-accent uppercase tracking-widest truncate">
-                    {profile.role === 'admin' ? 'System Master' : 'Member'}
+                    {isAdmin ? 'System Master' : 'Member'}
                   </p>
-                  <p className="text-xs font-black text-white tracking-tight truncate">{profile.name}</p>
+                  <p className="text-xs font-black text-white tracking-tight truncate">{displayName}</p>
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {profile && (
+        {(profile || user) && (
           <button 
             onClick={handleLogout}
             title={isCollapsed ? 'Sign Out' : undefined}

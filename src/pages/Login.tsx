@@ -55,6 +55,10 @@ export default function Login() {
         return 'Google sign-in popup was closed before completing authentication.';
       case 'auth/popup-blocked':
         return 'Google sign-in popup was blocked by your browser settings. Redirecting to Google sign-in page...';
+      case 'auth/unauthorized-domain':
+        return 'Domain unauthorized for Google Sign-In in Firebase Console. Add your current domain to Firebase Authentication > Settings > Authorized Domains.';
+      case 'auth/operation-not-allowed':
+        return 'Google Sign-In is currently disabled in Firebase Console. Please enable Google under Authentication > Sign-in method.';
       case 'auth/network-request-failed':
         return 'Network connection error. Please check your internet connection.';
       default:
@@ -126,8 +130,16 @@ export default function Login() {
 
   // 2. Redirect if already authenticated
   useEffect(() => {
-    const unsub = auth.onAuthStateChanged((user) => {
-      if (user && !isSignInWithEmailLink(auth, window.location.href)) {
+    const unsub = auth.onAuthStateChanged(async (currentUser) => {
+      if (currentUser && !isSignInWithEmailLink(auth, window.location.href)) {
+        console.log('[Auth Flow] 1. Auth state change received, user UID:', currentUser.uid);
+        try {
+          const token = await currentUser.getIdToken();
+          console.log('[Auth Flow] 2. Token stored and verified, length:', token?.length || 0);
+        } catch (e) {
+          console.error('[Auth Flow] Error fetching ID token:', e);
+        }
+        console.log('[Auth Flow] 3. State confirmed, executing redirect to:', fromPath);
         navigate(fromPath, { replace: true });
       }
     });
@@ -165,17 +177,25 @@ export default function Login() {
 
     try {
       if (isLogin) {
-        await signInWithEmailAndPassword(auth, cleanEmail, password);
+        console.log('[Auth Flow] Response pending: submitting signInWithEmailAndPassword...');
+        const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        console.log('[Auth Flow] 1. Response received for user:', userCredential.user.uid);
+        const token = await userCredential.user.getIdToken();
+        console.log('[Auth Flow] 2. Token stored/persisted successfully:', !!token);
         toast.success('Welcome back!');
       } else {
+        console.log('[Auth Flow] Response pending: submitting createUserWithEmailAndPassword...');
         const userCredential = await createUserWithEmailAndPassword(auth, cleanEmail, password);
         await updateProfile(userCredential.user, {
           displayName: name.trim()
         });
+        console.log('[Auth Flow] 1. User created & profile set:', userCredential.user.uid);
+        const token = await userCredential.user.getIdToken();
+        console.log('[Auth Flow] 2. Token stored/persisted successfully:', !!token);
         toast.success('Reader account created successfully!');
       }
     } catch (err: any) {
-      console.error('Standard Auth Error:', err);
+      console.error('[Auth Flow] Standard Auth Error:', err);
       const customMsg = getAuthErrorMessage(err.code, err.message);
       setAuthError(customMsg);
       toast.error(customMsg);
@@ -271,9 +291,14 @@ export default function Login() {
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
-      await signInWithPopup(auth, provider);
+      console.log('[Auth Flow] 1. Initiating Google popup sign-in...');
+      const result = await signInWithPopup(auth, provider);
+      console.log('[Auth Flow] 2. Google response received for user:', result.user.uid);
+      const token = await result.user.getIdToken();
+      console.log('[Auth Flow] 3. Token stored/persisted successfully:', !!token);
       toast.success('Signed in with Google!');
     } catch (err: any) {
+      console.error('[Auth Flow] Google Sign-In error:', err);
       if (err?.code === 'auth/popup-blocked') {
         const msg = getAuthErrorMessage('auth/popup-blocked', 'Popup blocked by browser');
         setAuthError(msg);
@@ -287,7 +312,6 @@ export default function Login() {
           toast.error(rMsg);
         }
       } else if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
-        console.error('Google Sign-In Error:', err);
         const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
         setAuthError(customMsg);
         toast.error(customMsg);

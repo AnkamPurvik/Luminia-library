@@ -105,13 +105,6 @@ export function cleanAuthUrlParams() {
     const sensitiveKeys = ['api_key', 'apiKey', 'token', 'access_token', 'id_token', 'oobCode', 'mode', 'email', 'auth_token'];
     let urlChanged = false;
 
-    // Convert legacy hash routes (e.g., /#/catalog -> /catalog) so reload preserves active route
-    if (window.location.hash.startsWith('#/')) {
-      const hashPath = window.location.hash.replace(/^#/, '');
-      const newUrl = window.location.origin + hashPath;
-      window.history.replaceState(null, '', newUrl);
-    }
-
     const currentUrl = new URL(window.location.href);
     sensitiveKeys.forEach((key) => {
       if (currentUrl.searchParams.has(key)) {
