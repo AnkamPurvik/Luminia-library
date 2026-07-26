@@ -271,16 +271,19 @@ export default function Login() {
   // Check for Google Auth Redirect Result on page mount (fallback if popup was blocked)
   useEffect(() => {
     getRedirectResult(auth)
-      .then((result) => {
+      .then(async (result) => {
         if (result?.user) {
+          console.log('[Auth Flow] Redirect sign-in success for user:', result.user.uid);
+          const token = await result.user.getIdToken();
+          console.log('[Auth Flow] Token verified after redirect, length:', token?.length || 0);
           toast.success('Signed in with Google!');
           cleanAuthUrlParams();
           navigate(fromPath, { replace: true });
         }
       })
       .catch((err) => {
-        if (err && err.code !== 'auth/popup-closed-by-user') {
-          console.error('Google Redirect Sign-In Error:', err);
+        if (err && err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+          console.error(`[Auth Flow] Redirect Sign-In Error (code: ${err.code}, msg: ${err.message}):`, err);
           const customMsg = getAuthErrorMessage(err.code, err.message);
           setAuthError(customMsg);
           toast.error(customMsg);
@@ -303,13 +306,25 @@ export default function Login() {
       console.log('[Auth Flow] 3. Token stored/persisted successfully:', !!token);
       toast.success('Signed in with Google!');
     } catch (err: any) {
-      console.error('[Auth Flow] Google Sign-In error:', err);
-      if (err?.code === 'auth/popup-blocked') {
-        const msg = 'Google sign-in popup was blocked by your browser settings. Please allow popups for this site in your browser URL bar and try again.';
-        setAuthError(msg);
-        toast.error('Popup blocked. Please allow popups for this site.');
-      } else if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
-        const customMsg = getAuthErrorMessage(err.code, err.message || 'Google sign-in failed');
+      console.warn(`[Auth Flow] Popup sign-in warning (code: ${err?.code}, msg: ${err?.message}). Attempting silent redirect fallback...`);
+      
+      // Clear error state before attempting redirect so no error box lingers on UI
+      setAuthError(null);
+
+      // If popup fails (blocked/closed), fallback SILENTLY to signInWithRedirect
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+        try {
+          console.log('[Auth Flow] Initiating silent signInWithRedirect fallback...');
+          await signInWithRedirect(auth, provider);
+          return; // Browser redirects tab to Google auth
+        } catch (redirectErr: any) {
+          console.error(`[Auth Flow] Redirect fallback failed (code: ${redirectErr?.code}, msg: ${redirectErr?.message})`, redirectErr);
+          const rMsg = getAuthErrorMessage(redirectErr?.code, redirectErr?.message || 'Google sign-in failed');
+          setAuthError(rMsg);
+          toast.error(rMsg);
+        }
+      } else {
+        const customMsg = getAuthErrorMessage(err?.code, err?.message || 'Google sign-in failed');
         setAuthError(customMsg);
         toast.error(customMsg);
       }
